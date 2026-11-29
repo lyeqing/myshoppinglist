@@ -1,4 +1,5 @@
 node_modules/
+artifacts/
 .next*/
 out/
 test-results/
@@ -9,3 +10,5 @@ playwright-report/
 next-env.d.ts
 .local-npm-cache/
 npm-security-audit.local.json
+
+__pycache__/

@@ -1,5 +1,7 @@
 # MyShoppingList frontend
 
+Production uses standalone Next.js SSR on loopback 3001 and the existing same-origin gateway, connecting internally to the API on 5001. Build with Node 26 and `MYSHOPPINGLIST_PUBLIC_ORIGIN=https://myshoppinglist.win`; runtime settings are listed in the backend repository's `deploy/env/frontend.env.example`. Never expose the ingress secret in browser variables. Direct pushes to main automatically test/build on Linux; Actions → Deploy tested build → Run workflow approves an exact successful build run ID, without a PR or rebuilding. The authoritative shared runbook is `myshoppinglist-api/docs/PRODUCTION_DEPLOYMENT.md`; server installation and database cutover require separate approval.
+
 ## Account settings — current workflow
 
 Signed-in users can open **Account settings** by clicking their account name/email in the header or the Account settings link on Settings. The existing URL remains `/account/security`, with private/noindex metadata. This page supports optional display-name editing (blank names show the account email), verified email changes, existing password changes and existing social sign-in methods. Earlier historical stage notes below do not describe the complete current account workflow.

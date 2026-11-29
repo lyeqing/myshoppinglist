@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { serverApiOrigin } from "@/lib/server-api-origin";
+import { serverApiIngress } from "@/lib/server-api-ingress";
 const cookieName = "myshoppinglist_session";
 const reply = (status: number, title: string) => {
   const traceId = status >= 500 ? crypto.randomUUID() : undefined;
@@ -221,6 +222,9 @@ async function forward(
       if (!/^[1-9]\d{0,18}$/.test(expectedAccount)) return reply(400, "Invalid account context.");
       headers.set("X-MyShoppingList-Account", expectedAccount);
     }
+    let apiPublicOrigin: string | undefined;
+    try { apiPublicOrigin = serverApiIngress(headers, request.headers); }
+    catch { return reply(503, "The service is not configured correctly."); }
     const timezone = request.headers.get("X-Client-Timezone");
     if (timezone && timezone.length <= 100)
       headers.set("X-Client-Timezone", timezone);
@@ -287,7 +291,7 @@ async function forward(
         } catch { return reply(400, "Send a valid connection request."); }
       }
       // Browser origin was validated above; the internal request has the API's own origin.
-      headers.set("Origin", social ? publicOrigin : upstream.origin);
+      headers.set("Origin", social ? publicOrigin : apiPublicOrigin ?? upstream.origin);
       if (account) {
         try {
           const value = JSON.parse(body ?? "");

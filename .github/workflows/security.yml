@@ -1,5 +1,10 @@
 name: Security regression
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -10,14 +15,16 @@ jobs:
       MYSHOPPINGLIST_NEXT_DIST_DIR: .next-playwright
       MYSHOPPINGLIST_PUBLIC_ORIGIN: http://127.0.0.1:3001
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: python3 -m unittest discover -s deploy -p 'test_*.py'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '22'
+          node-version: '26.13.1'
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run test:regression
+      - run: node --test tests/server-api-ingress.test.mjs
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run build

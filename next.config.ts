@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 const config: NextConfig = { allowedDevOrigins: ["127.0.0.1"], distDir: process.env.MYSHOPPINGLIST_NEXT_DIST_DIR ?? ".next",
+  output: "standalone",
   poweredByHeader: false,
   async headers() { return [{ source: "/:path*", headers: [
     { key: "X-Content-Type-Options", value: "nosniff" },
