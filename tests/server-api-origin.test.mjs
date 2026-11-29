@@ -20,9 +20,9 @@ const admin = await import(moduleUrl(adminSource.replace('import "server-only";'
   .replace("./server-api-origin", originUrl).replace("./server-api-ingress", ingressUrl)));
 
 async function configured(internal, fallback, action) {
-  const keys = ["MYSHOPPINGLIST_INTERNAL_API_URL", "MYSHOPPINGLIST_API_URL"];
+  const keys = ["MYSHOPPINGLIST_INTERNAL_API_URL", "MYSHOPPINGLIST_API_URL", "MYSHOPPINGLIST_PUBLIC_ORIGIN"];
   const previous = keys.map(key => process.env[key]);
-  [internal, fallback].forEach((value, index) => {
+  [internal, fallback, "http://website.test"].forEach((value, index) => {
     if (value === undefined) delete process.env[keys[index]]; else process.env[keys[index]] = value;
   });
   try { await action(); } finally {
