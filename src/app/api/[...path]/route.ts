@@ -63,6 +63,8 @@ async function forward(
   const research = get && /^(?:research(?:\/[a-fA-F0-9-]{36}|\/instructions|\/refresh\/[1-9]\d{0,18})?)$/.test(route)
     || request.method === "POST" && /^(?:research(?:\/select|\/generic\/[1-9]\d{0,18})?)$/.test(route)
     || request.method === "PUT" && /^research\/issues\/[a-fA-F0-9-]{36}$/.test(route);
+  const websitePriceVerification = request.method === "POST" && route === "website-price-verifications"
+    || get && /^website-price-verifications\/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(route);
   const discovery =
     /^shopping-lists\/[1-9]\d{0,18}(?:\/items\/[1-9]\d{0,18})?\/(?:pack-discovery|brand-discovery)$/.test(
       route,
@@ -73,7 +75,7 @@ async function forward(
   const savedProductAdd = request.method === "POST" && /^shopping-lists\/[1-9]\d{0,18}\/products\/[1-9]\d{0,18}$/.test(route);
   const substitution = request.method === "PUT" && /^shopping-lists\/[1-9]\d{0,18}\/items\/[1-9]\d{0,18}\/substitutions\/[1-9]\d{0,18}$/.test(route);
   const allowed =
-    profile || social || research || credentials || billing || currentList || extensionDevices || operations || feedback || screenshot || analytics || oauth || connections ||
+    profile || social || research || websitePriceVerification || credentials || billing || currentList || extensionDevices || operations || feedback || screenshot || analytics || oauth || connections ||
     substitution ||
     productLibrary || productPreferences || productPreferenceWrite || savedProductAdd ||
     branchWrite ||
@@ -127,6 +129,7 @@ async function forward(
     )
       return reply(403, "The request failed browser request protection.");
     const target = new URL(`/api/${route}`, upstream);
+    if (websitePriceVerification && request.nextUrl.search) return reply(400, "Price checks do not accept query parameters.");
     if (socialCallback) {
       const query = request.nextUrl.searchParams;
       if (request.nextUrl.search.length > 12000 || [...query.keys()].some(key => !["code", "state", "error", "error_description", "error_reason", "error_code", "scope", "authuser", "prompt", "hd", "session_state"].includes(key) || query.getAll(key).length !== 1))
@@ -217,7 +220,7 @@ async function forward(
       Accept: "application/json",
       "X-MyShoppingList-Request": "1",
     });
-    if (research && request.headers.has("X-MyShoppingList-Account")) {
+    if ((research || websitePriceVerification) && request.headers.has("X-MyShoppingList-Account")) {
       const expectedAccount = request.headers.get("X-MyShoppingList-Account")!;
       if (!/^[1-9]\d{0,18}$/.test(expectedAccount)) return reply(400, "Invalid account context.");
       headers.set("X-MyShoppingList-Account", expectedAccount);
@@ -241,7 +244,7 @@ async function forward(
     let body: string | undefined;
     if (!get) {
       if (
-        (profile || social || research || account || oauth || currentList || feedback || operations || analytics ||
+        (profile || social || research || websitePriceVerification || account || oauth || currentList || feedback || operations || analytics ||
           productPreferenceWrite || savedProductAdd ||
           preferences ||
           alternativeReview ||
@@ -266,7 +269,7 @@ async function forward(
           size += part.value.length;
           if (
             size >
-            (research && route === "research" ? 65536 : feedback ? 750000 : operations ? 10000 : edit
+            (websitePriceVerification ? 8192 : research && route === "research" ? 65536 : feedback ? 750000 : operations ? 10000 : edit
               ? 32768
               : profile || alternativeReview || branchWrite || account || credentials || preferences
                 ? 16384

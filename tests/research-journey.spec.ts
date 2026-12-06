@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect as baseExpect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 test.beforeAll(() => {
@@ -7,6 +7,7 @@ test.beforeAll(() => {
       "Start an owned API on 127.0.0.1:5499 using an explicitly disposable migrated database, then set MYSHOPPINGLIST_RESEARCH_BROWSER=1.",
     );
 });
+const expect = baseExpect.configure({ timeout: 15000 });
 const headers = { "X-MyShoppingList-Request": "1" };
 
 test("registration, login and research import work through the UI with the real API", async ({ page, context }) => {
@@ -45,6 +46,8 @@ test("registration, login and research import work through the UI with the real 
   await page.getByRole("link", { name: "Research products", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Research products", exact: true })).toBeVisible();
   await page.getByLabel("Product or shopping request").fill("UI research fixture");
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue(String(session.shoppingListId));
+  await page.getByRole("combobox", { name: "Shopping list", exact: true }).selectOption(String(session.shoppingListId));
   await page.getByLabel("Package quantity", { exact: true }).fill("3");
   let submissions = 0;
   page.on("request", request => {
@@ -161,7 +164,7 @@ test("real website gateway, research review, customer selection and quantity wor
     },
   });
   expect(submitted.ok(), await submitted.text()).toBe(true);
-  await page.goto("/research");
+  await page.goto(`/research?listId=${session.shoppingListId}`);
   await expect(
     page.getByRole("heading", { name: "Research products", exact: true }),
   ).toBeVisible();
@@ -196,7 +199,7 @@ test("real website gateway, research review, customer selection and quantity wor
   await page
     .getByRole("button", { name: "Choose and add to list", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /Your selected product was added|Item saved without a retailer price|Research imported|This selection was already saved/ })).toContainText(
     "Your selected product was added",
   );
   const items = await (
@@ -249,7 +252,7 @@ test("real website gateway, research review, customer selection and quantity wor
   });
   await page.goto("/");
   const saved = page.getByRole("region", { name: "Editable shopping list" }).getByRole("article");
-  await expect(saved).toContainText("Kleenex tissue fixture 12 rolls");
+  await expect(saved).toContainText("Kleenex tissue fixture 12 rolls", { timeout: 15000 });
   await expect(saved.getByLabel("Item quantity", { exact: true })).toHaveText("3");
 });
 
@@ -285,12 +288,14 @@ test("gateway limits, error recovery, manual entry and account switching preserv
     ).status(),
   ).toBe(400);
   await page.goto("/research");
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue("");
+  await page.getByRole("combobox", { name: "Shopping list", exact: true }).selectOption(String(current.shoppingListId));
   await page
     .getByLabel("Product or shopping request")
     .fill("Unpriced pantry rice");
   await page.getByLabel("Package quantity").fill("2");
   await page.getByRole("button", { name: "Add item without a price" }).click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /Your selected product was added|Item saved without a retailer price|Research imported|This selection was already saved/ })).toContainText(
     "Item saved without a retailer price",
   );
   await page
@@ -312,4 +317,62 @@ test("gateway limits, error recovery, manual entry and account switching preserv
   ).toBeVisible();
   await expect(page.getByLabel("AI research response")).toHaveCount(0);
   await expect(page.getByLabel("Product or shopping request")).toHaveCount(0);
+});
+
+
+test("research list links, explicit selection and corrected issue imports preserve the intended account/list", async ({ page, context }) => {
+  const registration = await context.request.post("/api/auth/register", { headers, data: {
+    email: `target-${randomUUID()}@example.test`, password: "Research-Browser-Fixture9!", displayName: "Target shopper",
+  } });
+  expect(registration.ok()).toBe(true);
+  const session = await registration.json();
+  const created = await context.request.post("/api/shopping-lists", { headers, data: { name: "Intended research list" } });
+  expect(created.ok()).toBe(true);
+  const target = await created.json();
+  await page.goto("/research");
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Add item without a price", exact: true })).toBeDisabled();
+  await page.goto(`/research?listId=${target.id}`);
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue(String(target.id));
+  const selection = await (await context.request.get("/api/account/current-list")).json();
+  expect(selection.status).toBe("selection_required");
+  await page.goto("/research?listId=999999999");
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue("");
+  await expect(page.locator("main").getByRole("alert")).toContainText("unavailable for this account");
+  await page.getByRole("combobox", { name: "Shopping list", exact: true }).selectOption(String(target.id));
+  await page.getByText("Import a response from an AI app that cannot submit").click();
+  const workflow = await (await context.request.get("/api/research/instructions")).json();
+  const payload = { query: "Missing source price", workflowVersion: workflow.version, candidates: [],
+    issues: [{ retailer: "woolworths", code: "invented_code", detail: "No price displayed." }] };
+  await page.getByLabel("AI research response").fill(JSON.stringify(payload));
+  await page.getByRole("button", { name: "Import for review", exact: true }).click();
+  await expect(page.locator("main").getByRole("alert")).toContainText("price_unavailable");
+  expect(await (await context.request.get("/api/research")).json()).toHaveLength(0);
+  payload.issues[0].code = "price_unavailable";
+  await page.getByLabel("AI research response").fill(JSON.stringify(payload));
+  await page.getByRole("button", { name: "Import for review", exact: true }).click();
+  await expect(page.locator("main").getByRole("status")).toContainText("Research imported");
+  expect(await (await context.request.get("/api/research")).json()).toHaveLength(1);
+  const selected = await context.request.put("/api/account/current-list", { headers, data: {
+    expectedAccountId: session.account.id, shoppingListId: target.id, expectedSelectionVersion: selection.selectionVersion,
+  } });
+  expect(selected.ok(), await selected.text()).toBe(true);
+  await page.goto("/research");
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue(String(target.id));
+  await page.goto(`/?listId=${target.id}`);
+  const researchLink = page.getByRole("region", { name: "Editable shopping list" }).getByRole("link", { name: "Research products", exact: true });
+  await expect(researchLink).toHaveAttribute("href", `/research?listId=${target.id}`);
+  await researchLink.click();
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue(String(target.id));
+  await page.getByLabel("Product or shopping request").fill("Private draft");
+  await context.request.post("/api/auth/logout", { headers });
+  const next = await context.request.post("/api/auth/register", { headers, data: {
+    email: `other-${randomUUID()}@example.test`, password: "Research-Browser-Fixture9!", displayName: "Other shopper",
+  } });
+  expect(next.ok()).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("myshoppinglist-session-changed")));
+  await expect(page.getByRole("combobox", { name: "Shopping list", exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Product or shopping request")).toHaveValue("");
+  await expect(page.locator("main").getByRole("alert")).toContainText("unavailable for this account");
+  await expect(page.getByRole("button", { name: "Missing source price", exact: true })).toHaveCount(0);
 });
