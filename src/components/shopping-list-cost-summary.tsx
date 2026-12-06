@@ -15,19 +15,20 @@ function Basket({
   lowest: boolean;
 }) {
   const incomplete = basket.missingItems.length > 0;
+  const unknown = incomplete && basket.pricedCount === 0;
   return (
     <div
       className={`min-w-0 rounded-xl border p-4 ${incomplete ? "border-red-200 bg-red-50" : lowest ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}
     >
       <h3 className="text-sm font-semibold">
-        {lowest ? basket.name : `Only ${basket.name}`}
+        {lowest ? incomplete ? "Known prices across stores" : basket.name : `Only ${basket.name}`}
       </h3>
       <p
         className={`mt-2 text-2xl font-bold ${incomplete ? "text-red-900" : lowest ? "text-emerald-800" : "text-slate-900"}`}
       >
-        {money(basket.subtotal)}
-        {incomplete && (
-          <span className="ml-2 text-sm font-normal">subtotal</span>
+        {unknown ? "Total unknown" : money(basket.subtotal)}
+        {incomplete && !unknown && (
+          <span className="ml-2 text-sm font-normal">Known subtotal</span>
         )}
       </p>
       <p className="mt-1 text-xs text-slate-600">
@@ -80,6 +81,7 @@ export default function ShoppingListCostSummary({
         ))}
       </div>
       <p className="mt-3 text-xs leading-5 text-slate-500">
+        Missing prices are unknown, never zero. Partial subtotals cannot establish the cheapest complete basket.{" "}
         Estimated from current observed prices, including alternatives you explicitly choose. Different brands and package sizes can change what you buy. Lowest
         total may require visiting more than one shop. Your store’s prices and
         availability may differ. Totals use requested package counts and eligible multibuy offers. Stale

@@ -205,7 +205,7 @@ export default function ShoppingListItems({
           )}
         </div>
         <div className="flex flex-wrap gap-4">
-          <Link href="/research" className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline">Research products</Link>
+          <Link href={`/research?listId=${listId}`} className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline">Research products</Link>
           <button type="button" disabled={loading || saving} onClick={() => void load().catch(() => {})} className="min-h-11 font-semibold text-primary-700 underline disabled:opacity-50">Reload list</button>
         </div>
       </div>

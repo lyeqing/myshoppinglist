@@ -30,6 +30,20 @@ export default function ShoppingListApp() {
   );
   const [newListName, setNewListName] = useState("");
   const [listError, setListError] = useState("");
+  const [linkedList, setLinkedList] = useState<string | null | undefined>(undefined);
+  const [linkResolvedFor, setLinkResolvedFor] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState("");
+  useEffect(() => {
+    const readLink = () => {
+      const values = new URLSearchParams(window.location.search).getAll("listId");
+      setLinkedList(values.length === 0 ? null : values.length === 1 ? values[0] : "invalid");
+      setLinkResolvedFor(null);
+      setLinkError("");
+    };
+    readLink();
+    window.addEventListener("popstate", readLink);
+    return () => window.removeEventListener("popstate", readLink);
+  }, []);
   const [managing, setManaging] = useState(false);
   const {
     session,
@@ -159,7 +173,7 @@ export default function ShoppingListApp() {
   );
 
   useEffect(() => {
-    if (!session || session.account.isTrial) return;
+    if (!session || session.account.isTrial || linkedList === undefined) return;
     const controller = new AbortController();
     const refresh = async () => {
       try {
@@ -170,10 +184,26 @@ export default function ShoppingListApp() {
         if (!controller.signal.aborted) {
           setManagement(value);
           setListError("");
+          if (linkedList !== null && linkResolvedFor !== `${session.account.id}:${linkedList}`) {
+            const valid = /^[1-9][0-9]*$/.test(linkedList) && Number.isSafeInteger(Number(linkedList));
+            const target = valid ? value.lists.find(list => String(list.id) === linkedList) : undefined;
+            setLinkResolvedFor(`${session.account.id}:${linkedList}`);
+            setLinkError(target ? "" : valid
+              ? "This linked list is unavailable for this account. Choose a list below or sign in to the correct account."
+              : "This shopping-list link is invalid. Choose a list below.");
+            if (session.shoppingListId !== (target?.id ?? null))
+              setSession({ ...session, shoppingListId: target?.id ?? null });
+            return;
+          }
           if (
             session.shoppingListId &&
             !value.lists.some((list) => list.id === session.shoppingListId)
           ) {
+            if (linkedList !== null && String(session.shoppingListId) === linkedList) {
+              setLinkError("This linked list is no longer active. Choose a list below.");
+              setSession({ ...session, shoppingListId: null });
+              return;
+            }
             accountReady({
               ...session,
               shoppingListId: value.lists[0]?.id ?? null,
@@ -193,7 +223,7 @@ export default function ShoppingListApp() {
       controller.abort();
       window.removeEventListener("focus", refresh);
     };
-  }, [session, accountReady, setManagement]);
+  }, [session, accountReady, setManagement, setSession, linkedList, linkResolvedFor]);
 
   async function manageList(action: "create" | "delete" | "archive") {
     if (!session || managing) return;
@@ -321,8 +351,14 @@ export default function ShoppingListApp() {
         id="main"
         className="mx-auto max-w-7xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14"
       >
+        {session && linkedList !== null && linkedList !== undefined && linkError && (
+          <p role="alert" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">{linkError}</p>
+        )}
+        {session && (linkedList === undefined || linkedList !== null && linkResolvedFor !== `${session.account.id}:${linkedList}`) && (
+          <p role="status" className="mb-6 text-slate-600">Opening your linked list…</p>
+        )}
         {session && !session.account.isTrial && <div className="mb-6">
-          <Link href="/research" className={primary + " mr-3"}>Research products</Link>
+          <Link href={session?.shoppingListId ? `/research?listId=${session.shoppingListId}` : "/research"} className={primary + " mr-3"}>Research products</Link>
         </div>}
 
         {session && !session.account.isTrial && (
@@ -353,6 +389,11 @@ export default function ShoppingListApp() {
                       disabled={managing || authBusy}
                       value={session.shoppingListId ?? ""}
                       onChange={(event) => {
+                        const url = new URL(window.location.href);
+                        url.searchParams.delete("listId");
+                        window.history.replaceState(null, "", url);
+                        setLinkedList(null);
+                        setLinkError("");
                         accountReady({
                           ...session,
                           shoppingListId: Number(event.target.value),
@@ -517,7 +558,7 @@ export default function ShoppingListApp() {
               <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="add-products">
                 <h2 id="add-products" className="text-lg font-semibold">Add products your way</h2>
                 <p className="mt-3 text-sm leading-6 text-slate-600">Add an item without a price, or use your connected AI app to research and choose products.</p>
-                <Link href="/research" className={primary + " mt-4"}>Research or add an item</Link>
+                <Link href={session?.shoppingListId ? `/research?listId=${session.shoppingListId}` : "/research"} className={primary + " mt-4"}>Research or add an item</Link>
                 <p className="mt-3 text-xs leading-5 text-slate-500">
                   AI research and manual items work on mobile and desktop. Opening an AI app does not run research automatically.
                 </p>
@@ -532,7 +573,7 @@ export default function ShoppingListApp() {
               </div>
             </aside>
             <div>
-              {session.shoppingListId && (
+              {session.shoppingListId && linkedList !== undefined && (linkedList === null || linkResolvedFor === `${session.account.id}:${linkedList}`) && (
                 <ShoppingListItems
                   key={`${session.account.id}:${session.shoppingListId}`}
                   listId={session.shoppingListId}
