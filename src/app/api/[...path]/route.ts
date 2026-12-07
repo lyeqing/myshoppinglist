@@ -30,7 +30,7 @@ async function forward(
     request.method === "DELETE" &&
     /^shopping-lists\/[1-9]\d{0,18}\/items\/[1-9]\d{0,18}$/.test(route);
   const adminGet =
-    get && /^admin\/accounts(?:\/[1-9]\d{0,18}\/review)?$/.test(route);
+    get && /^admin\/accounts(?:\/query|\/[1-9]\d{0,18}\/(?:review|usage))?$/.test(route);
   const adminEdit =
     request.method === "PUT" && /^admin\/accounts\/[1-9]\d{0,18}$/.test(route);
   const alternativeSearch =
@@ -174,6 +174,24 @@ async function forward(
           return reply(400, "Invalid list filters.");
         if (values.length) target.searchParams.set(key, values[0]);
       }
+    if (adminGet && route === "admin/accounts/query") {
+      const query = request.nextUrl.searchParams;
+      const keys = ["search", "state", "sort", "direction", "page", "pageSize"];
+      if ([...query.keys()].some(key => !keys.includes(key) || query.getAll(key).length !== 1))
+        return reply(400, "Invalid account query.");
+      for (const [key, value] of query) {
+        if (key === "search" && value.length > 200
+          || key === "state" && !["", "trial", "free", "paid", "suspended"].includes(value)
+          || key === "sort" && !["created", "email", "contact", "lists", "saved"].includes(value)
+          || key === "direction" && !["asc", "desc"].includes(value)
+          || ["page", "pageSize"].includes(key) && (!/^[1-9]\d{0,9}$/.test(value)
+            || Number(value) > (key === "pageSize" ? 100 : 2147483647)))
+          return reply(400, "Invalid account query.");
+        target.searchParams.set(key, value);
+      }
+    }
+    if (adminGet && route.endsWith("/usage") && request.nextUrl.searchParams.size > 0)
+      return reply(400, "Usage does not accept query parameters.");
     if (adminGet && route === "admin/accounts") {
       const search = request.nextUrl.searchParams.get("search") ?? "";
       if (search.length > 320) return reply(400, "Search is too long.");
