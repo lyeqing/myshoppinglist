@@ -70,6 +70,16 @@ test.beforeAll(async () => {
     if (access !== 200)
       return send(access, { title: "Administrator access required." });
     if (url.pathname === "/api/admin/accounts") return send(200, []);
+    if (url.pathname === "/api/admin/accounts/query") return send(200, {
+      items: url.searchParams.get("search") === "gateway-fixture" ? [{ id: 10, email: "gateway@example.test", displayName: "Gateway customer", isPaid: false,
+        isTrial: false, isActive: true, contributionBlocked: false, contributionEnabled: true, restrictionReason: null,
+        updatedDate: "2026-11-28T00:00:00Z", listCount: 2, savedItemCount: 4 }] : [],
+      total: url.searchParams.get("search") === "gateway-fixture" ? 1 : 0, page: Number(url.searchParams.get("page") || 1),
+      pageSize: Number(url.searchParams.get("pageSize") || 25), totalPages: 1 });
+    if (url.pathname === "/api/admin/accounts/10/usage") return send(200, { accountId: 10, checkedAt: "2026-11-28T00:00:00Z",
+      currentLists: 2, archivedLists: 0, savedItemRecords: 4, lastSessionContact: null, activeSessions: 1, linkedExtensionDevices: 0,
+      windows: [7, 30].map(days => ({ days, from: "2026-10-29T00:00:00Z", savedItemRecords: 2, importsQueued: 0,
+        importsProcessing: 0, importsCompleted: 1, importsPartial: 0, importsFailed: 0, importsCancelled: 0 })) });
     if (url.pathname === `${route}/products`) {
       const query = url.searchParams.get("search") ?? "";
       searchCalls.push(query);
@@ -515,4 +525,31 @@ test("review proxy validates routes, queries, JSON, origin, size and caching", a
   expect((await request.get(`${route}/1/2`)).headers()["cache-control"]).toBe(
     "no-store",
   );
+});
+
+
+test("account administration reaches query and usage through the real gateway", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByLabel("Search accounts").fill("gateway-fixture");
+  await page.getByLabel("Sort by", { exact: true }).selectOption("lists");
+  await page.getByLabel("Order", { exact: true }).selectOption("asc");
+  await page.getByLabel("Accounts per page", { exact: true }).selectOption("10");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByRole("button", { name: "View account 10", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Gateway customer", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Usage", exact: true }).click();
+  await expect(page.getByRole("columnheader", { name: "Last 7 days", exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Last 30 days", exact: true })).toBeVisible();
+  const result = await page.request.get("/api/admin/accounts/query?search=gateway-fixture&sort=email&direction=asc&page=1&pageSize=10");
+  expect(result.status()).toBe(200); expect(result.headers()["cache-control"]).toBe("no-store");
+  expect((await result.json()).items[0].email).toBe("gateway@example.test");
+  const details = await page.request.get("/api/admin/accounts/10/usage");
+  expect(details.status()).toBe(200); expect(details.headers()["cache-control"]).toBe("no-store");
+  for (const query of ["unknown=1", "sort=password", "direction=wrong", "state=wrong", "page=0", "pageSize=101", "page=2147483648", "page=1&page=2", "search=" + "x".repeat(201)])
+    expect((await page.request.get("/api/admin/accounts/query?" + query)).status()).toBe(400);
+  expect((await page.request.get("/api/admin/accounts/10/usage?extra=1")).status()).toBe(400);
+  expect((await page.request.post("/api/admin/accounts/query", { data: {} })).status()).toBe(404);
+  access = 403;
+  expect((await page.request.get("/api/admin/accounts/query")).status()).toBe(403);
+  expect((await page.request.get("/api/admin/accounts/10/usage")).status()).toBe(403);
 });
