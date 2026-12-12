@@ -80,7 +80,7 @@ test("registration, login and research import work through the UI with the real 
   expect(beforeSelection.ok()).toBe(true);
   expect((await beforeSelection.json()).items).toHaveLength(0);
   await page.getByRole("button", { name: "Choose and add to list", exact: true }).click();
-  await expect(page.locator("main").getByRole("status")).toContainText("Your selected product was added");
+  await expect(page.locator("main").getByRole("status").filter({ hasText: "Your selected product was added" })).toBeVisible();
   const selected = await context.request.get(itemsUrl);
   expect(selected.ok()).toBe(true);
   const items = (await selected.json()).items;
