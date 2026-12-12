@@ -164,3 +164,13 @@ test("real two-tab account switch replaces the previous identity without a notif
   expect(await secondPage.evaluate(() => (window as unknown as { notificationCount: number }).notificationCount)).toBe(1);
   await secondPage.close();
 });
+
+test("browser back cache restoration revalidates the private account view", async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto("/products/history");
+  await expect(page.getByRole("heading", { name: "Private coffee", exact: true })).toBeVisible();
+  state.account = null;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(page.getByRole("heading", { name: "Private coffee", exact: true })).toHaveCount(0);
+  await expect(page.locator("header")).toContainText("Guest · Not signed in");
+});

@@ -273,3 +273,13 @@ test("administrator sign-in refreshes the current protected route without anothe
   await expect(page.getByLabel("Search accounts")).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/admin");
 });
+
+test("a local session change also rechecks the server-side administrator boundary", async ({ page, context }) => {
+  await page.route("**/api/admin/accounts/query**", route => route.fulfill({ json: { items: [customer(1)], total: 1, page: 1, pageSize: 25, totalPages: 1 } }));
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Accounts", exact: true })).toBeVisible();
+  await context.clearCookies();
+  await page.evaluate(() => window.dispatchEvent(new Event("myshoppinglist-session-changed")));
+  await expect(page.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Search accounts")).toHaveCount(0);
+});

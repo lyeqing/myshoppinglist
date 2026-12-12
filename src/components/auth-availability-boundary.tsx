@@ -32,10 +32,11 @@ export default function AuthAvailabilityBoundary({ children }: { children: React
       last = crypto.randomUUID();
       try { localStorage.setItem(key, last); } catch { /* No credentials are stored. */ }
       channel?.postMessage(last);
+      if (/^\/(?:admin|superadmin)(?:\/|$)/.test(window.location.pathname)) startRefresh(() => router.refresh());
     };
     const storage = (event: StorageEvent) => { if (event.key === key) receive(event.newValue); };
     const focused = () => { try { receive(localStorage.getItem(key)); } catch { /* Storage is optional. */ } };
-    const restored = (event: PageTransitionEvent) => { if (event.persisted) { last = ""; focused(); } };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) receive(crypto.randomUUID()); };
     if (channel) channel.onmessage = event => receive(event.data);
     window.addEventListener("myshoppinglist-session-changed", changed);
     window.addEventListener("storage", storage);

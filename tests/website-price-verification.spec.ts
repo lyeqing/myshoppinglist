@@ -23,7 +23,7 @@ async function fixture(page: Page, outcome = "Saved", failFirst = false) {
     }
     return route.fulfill({ status: 404, json: {} });
   });
-  await page.goto("/research");
+  await page.goto("/research?listId=7");
   const panel = page.getByRole("region", { name: "Check a retailer price", exact: true });
   await expect(panel.getByRole("combobox", { name: "List item", exact: true })).toHaveValue("11");
   return { requests, panel, changeAccount: () => { account = 2; } };
