@@ -1603,8 +1603,12 @@ test("AI guidance replaces extension prompts without starting collection on desk
       collection.push(request.method() + " " + request.url());
   });
   await start(page);
-  await expect(page.getByRole("heading", { name: "Add products your way" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Research or add an item" })).toHaveAttribute("href", "/research?listId=100");
+  await expect(page.getByRole("heading", { name: "Add products your way" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "A note on prices" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Retailer support" })).toHaveCount(0);
+  await expect(page.getByText(/Use a descriptive name/)).toBeVisible();
+  await expect(page.getByRole("navigation", {name: "About MyShoppingList"})).toHaveCSS("justify-content", "center");
+  await expect(page.getByRole("link", { name: "Research products" }).first()).toHaveAttribute("href", "/research?listId=100");
   await expect(page.getByRole("link", { name: /extension/i })).toHaveCount(0);
   await expect(page.getByLabel("Product URL")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add product", exact: true })).toHaveCount(0);
@@ -1633,6 +1637,56 @@ test("saved observation reload preserves note drafts without polling or enqueuin
   expect(requests).toEqual([]);
 });
 
+test("request groups keep retailer choices, locations, sizes and edits independent", async ({ page }) => {
+  const date = new Date().toISOString();
+  const rows = [
+    { id: 31, retailer: "coles", store: "Coles", name: "Coles Rice", size: 1000, price: 1.8, location: "Marion", group: "rice" },
+    { id: 32, retailer: "aldi", store: "ALDI", name: "Imperial Grain Rice", size: 2000, price: null, location: null, group: "rice" },
+    { id: 33, retailer: "coles", store: "Coles", name: "Other Rice Request", size: 1000, price: 2, location: null, group: "other" },
+  ].map(row => ({
+    item: { id: row.id, shoppingListId: 7, product: { id: row.id, name: row.name, packSize: row.size, packUnit: "g" }, quantity: 1, notes: null as string | null, isPurchased: false, isHidden: false, updatedDate: date },
+    researchGroup: { id: row.group, query: row.group === "rice" ? "Rice choices" : "Another rice request" },
+    prices: [], researchReports: [{ candidateId: String(row.id), researchJobId: row.group, researchQuery: "Rice choices", retailer: row.retailer,
+      productName: row.name, packLabel: `${row.size} g`, locationName: row.location, locationId: row.location ? "123" : null,
+      reportedPrice: row.price, currency: "AUD", sourceUrl: `https://www.coles.com.au/product/fixture-${row.id}`,
+      reportedAt: date, submittedAt: date, priceScope: "Unknown", match: "uncertain", evidence: "Unverified fixture evidence", unitPrice: null, unitBasis: null }],
+  }));
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/auth/me")) return route.fulfill({ json: { account: { id: 1, displayName: "Fixture", isTrial: false }, shoppingListId: 7, sessionExpiresDate: "2099-01-01T00:00:00Z" } });
+    if (path.endsWith("/manage")) return route.fulfill({ json: { limit: 2, isPaid: false, lists: [{ id: 7, name: "Groceries" }] } });
+    if (path.endsWith("/plan")) return route.fulfill({ json: { id: 7, name: "Groceries", items: rows, lowest: { subtotal: 0, pricedCount: 0, missingItems: rows.map(row => ({ itemId: row.item.id, name: row.item.product.name, reason: "Unverified" })) }, retailers: [] } });
+    if (route.request().method() === "PUT" && /\/items\/31$/.test(path)) {
+      const edit = route.request().postDataJSON(); Object.assign(rows[0].item, edit, { updatedDate: new Date().toISOString() });
+      return route.fulfill({ json: rows[0].item });
+    }
+    return route.fulfill({ json: path.endsWith("/preferences") ? [] : { items: [], nextBeforeId: null } });
+  });
+  await page.goto("/");
+  const group = page.getByRole("region", { name: "Shopping request: Rice choices", exact: true });
+  await expect(group.getByText("Coles · Reported location: Marion", { exact: true })).toBeVisible();
+  await expect(group.getByText("ALDI · Location unknown", { exact: true })).toBeVisible();
+  await expect(group).toContainText("1000 g"); await expect(group).toContainText("2000 g");
+  await expect(group.getByText("Price unknown", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Shopping request: Another rice request", exact: true })).toBeVisible();
+  await expect(group.getByRole("article").filter({ visible: true })).toHaveCount(0);
+  const toggle = group.locator("summary").first(); await toggle.focus();
+  await toggle.press("Enter");
+  const card = group.getByRole("article", { name: "Coles Rice", exact: true });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Increase quantity", exact: true }).click();
+  await expect(card.getByLabel("Item quantity", { exact: true })).toHaveText("2");
+  expect(rows[1].item.quantity).toBe(1);
+  await card.getByRole("button", { name: "Add note", exact: true }).click();
+  await card.getByLabel("Notes", { exact: true }).fill("Keep my draft");
+  await page.getByRole("button", { name: "Reload list", exact: true }).click();
+  await expect(card.getByLabel("Notes", { exact: true })).toHaveValue("Keep my draft");
+  await card.getByRole("button", { name: "Save note", exact: true }).click();
+  await expect(card).toContainText("Keep my draft"); expect(rows[1].item.notes).toBeNull();
+  await expect(page.getByRole("region", { name: "Shopping cost summary", exact: true })).toContainText("Total unknown");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
 for (const verified of [false, true]) {
   test(`selected AI reports remain visible without becoming ${verified ? "preferred to verified" : "eligible"} prices`, async ({ page }) => {
     const date = new Date().toISOString();
@@ -1645,6 +1699,7 @@ for (const verified of [false, true]) {
       if (path.endsWith("/account/products/preferences")) return route.fulfill({ json: [] });
       if (path.endsWith("/plan")) return route.fulfill({ json: { id: 7, name: "Reports", items: [{
         item: { id: 11, shoppingListId: 7, product, quantity: 2, notes: null, isPurchased: false, isHidden: false, updatedDate: date },
+        researchGroup: { id: "job", query: "Milk for the week" },
         prices: [{ shopId: 1, shopName: "Coles", price: verified ? 4 : null, includedInTotal: verified,
           status: verified ? "Fresh" : "Match not verified", productUrl: source, checkedDate: verified ? date : null, specialDescription: null }],
         researchReports: [{ candidateId: "candidate", researchJobId: "job", retailer: "coles", sourceUrl: source,
@@ -1655,9 +1710,11 @@ for (const verified of [false, true]) {
       return route.fulfill({ json: { items: [], nextBeforeId: null } });
     });
     await page.goto("/");
-    const card = page.getByRole("article", { name: product.name, exact: true });
+    const group = page.getByRole("region", { name: "Shopping request: Milk for the week", exact: true });
+    await group.locator("summary").first().click();
+    const card = group.getByRole("article", { name: product.name, exact: true });
     const reports = card.getByRole("region", { name: "AI-reported prices", exact: true });
-    await expect(reports).toContainText("AUD 3.40 reported per package");
+    await expect(reports).toContainText("$3.40 reported per package");
     await expect(reports).toContainText("Unverified AI report · Excluded from totals");
     await expect(reports).toContainText("AI report timestamp:");
     await expect(reports).toContainText("Store scope: Unknown");
@@ -1670,7 +1727,8 @@ for (const verified of [false, true]) {
     if (verified) { await expect(summary).toContainText("$8.00"); await expect(card).toContainText("Lowest observed price"); }
     else await expect(summary).toContainText("Total unknown");
     await page.reload();
-    await expect(reports).toContainText("AUD 3.40 reported per package");
+    await group.locator("summary").first().click();
+    await expect(reports).toContainText("$3.40 reported per package");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }

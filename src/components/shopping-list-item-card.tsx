@@ -114,6 +114,7 @@ function PriceDetail({
         )
       )}
       <p className="mt-1 text-xs">
+        {price.retailerProductName && <span className="mb-1 block">{price.retailerProductName}</span>}
         {priceAge(
           price.checkedDate,
           price.includedInTotal && price.price !== null,
@@ -293,12 +294,13 @@ export default function ShoppingListItemCard({
         )}
         {reports.length > 0 && <section aria-label="AI-reported prices" className="mt-3 space-y-3">
           {reports.map(report => <div key={report.candidateId} className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
-            <p className="font-semibold">{report.retailer.toUpperCase()} · {report.reportedPrice === null ? "Reported price unknown" : `${report.currency} ${report.reportedPrice.toFixed(2)} reported per package`}</p>
+            <p className="font-semibold">{report.retailer.toUpperCase()} · {report.reportedPrice === null ? "Reported price unknown" : `${money(report.reportedPrice)} reported per package`}</p>
+            {report.productName && <p className="mt-1">{report.productName}{report.packLabel ? ` · ${report.packLabel}` : ""}</p>}
             <p className="mt-1 text-amber-900">Unverified AI report · Excluded from totals</p>
             <p className="mt-1">AI report timestamp: {new Date(report.reportedAt).toLocaleString("en-AU")}</p>
             <p className="text-xs">This is the AI-reported evidence time, not an independent verification of the retailer’s current price.</p>
-            <p className="mt-1">Store scope: {report.priceScope === "Unknown" ? "Unknown" : report.priceScope}{report.locationId ? ` · Reported location: ${report.locationId}` : " · Location unverified"}. Match: {report.match.replaceAll("_", " ")}.</p>
-            {report.unitPrice !== null && <p>Reported unit cost: {report.currency} {report.unitPrice.toFixed(4)} per {report.unitBasis}</p>}
+            <p className="mt-1">Store scope: {report.priceScope === "Unknown" ? "Unknown" : report.priceScope}{report.locationName ? ` · Reported location: ${report.locationName}` : " · Location unknown"}. Match: {report.match.replaceAll("_", " ")}.</p>
+            {report.unitPrice !== null && <p>Reported unit cost: ${report.unitPrice.toFixed(4)} per {report.unitBasis}</p>}
             {safeLink(report.sourceUrl) && <a className="mt-2 inline-block text-primary-700 underline" href={safeLink(report.sourceUrl)} target="_blank" rel="noopener noreferrer">Review {report.retailer} source</a>}
             <details className="mt-2"><summary>Source evidence and limitations</summary><p className="mt-2 whitespace-pre-wrap break-words">{report.evidence}</p></details>
           </div>)}

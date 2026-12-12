@@ -705,7 +705,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                     <p className="mt-2">
                       {c.report.price === null
                         ? "Price unknown"
-                        : `${c.report.currency} ${c.report.price.toFixed(2)} reported, unverified`}
+                        : `${c.report.currency === "AUD" ? "$" : c.report.currency + " "}${c.report.price.toFixed(2)} reported, unverified`}
                     </p>
                     <p className="text-sm text-slate-600">
                       AI report timestamp:{" "}
@@ -719,7 +719,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                     <p className="text-xs text-slate-600">This is the AI-reported evidence time, not an independent verification of the retailer’s current price. Read the source evidence for its age and limitations.</p>
                     {c.comparableUnitPrice !== null && (
                       <p className="mt-2 text-sm">
-                        Reported unit cost: AUD{" "}
+                        Reported unit cost: $
                         {c.comparableUnitPrice.toFixed(4)} per {c.unitBasis}.
                         Compare only compatible products and quality.
                       </p>

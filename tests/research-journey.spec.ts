@@ -74,7 +74,7 @@ test("registration, login and research import work through the UI with the real 
   await page.getByRole("button", { name: "Import for review", exact: true }).click();
   await expect(page.locator("main").getByRole("status")).toContainText("Research imported.");
   await expect(page.getByRole("heading", { name: "Kleenex UI fixture 12 rolls", exact: true })).toBeVisible();
-  await expect(page.getByText("AUD 10.00 reported, unverified", { exact: true })).toBeVisible();
+  await expect(page.getByText("$10.00 reported, unverified", { exact: true })).toBeVisible();
   const itemsUrl = `/api/shopping-lists/${session.shoppingListId}/items`;
   const beforeSelection = await context.request.get(itemsUrl);
   expect(beforeSelection.ok()).toBe(true);
@@ -95,14 +95,17 @@ test("registration, login and research import work through the UI with the real 
   expect(totals.lowest.pricedCount).toBe(0);
   expect(totals.lowest.subtotal).toBe(0);
   await page.goto("/");
-  const card = page.getByRole("region", { name: "Editable shopping list" }).getByRole("article");
+  const requestGroup = page.getByRole("region", { name: `Shopping request: ${response.query}`, exact: true });
+  await requestGroup.locator("summary").first().click();
+  const card = requestGroup.getByRole("article");
   await expect(card).toContainText("Kleenex UI fixture 12 rolls");
   await expect(card.getByLabel("Item quantity", { exact: true })).toHaveText("3");
-  await expect(card.getByRole("region", { name: "AI-reported prices", exact: true })).toContainText("AUD 10.00 reported per package");
+  await expect(card.getByRole("region", { name: "AI-reported prices", exact: true })).toContainText("$10.00 reported per package");
   await expect(card).toContainText("Unverified AI report · Excluded from totals");
   await expect(card.getByRole("link", { name: "Review coles source" })).toHaveAttribute("href", response.candidates[0].url);
 
   await page.reload();
+  await requestGroup.locator("summary").first().click();
   await expect(card.getByLabel("Item quantity", { exact: true })).toHaveText("3");
   const list = page.getByRole("region", { name: "Editable shopping list" });
   await expect(list.getByRole("link", { name: "AI research", exact: true })).toHaveAttribute("href", "/research");
@@ -197,7 +200,7 @@ test("real website gateway, research review, customer selection and quantity wor
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("AUD 10.00 reported, unverified", { exact: true }),
+    page.getByText("$10.00 reported, unverified", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Synthetic blocked retailer outcome.", { exact: false }),
@@ -257,6 +260,7 @@ test("real website gateway, research review, customer selection and quantity wor
     fullPage: true,
   });
   await page.goto("/");
+  await page.getByRole("region", { name: /^Shopping request:/ }).locator("summary").first().click();
   const saved = page.getByRole("region", { name: "Editable shopping list" }).getByRole("article");
   await expect(saved).toContainText("Kleenex tissue fixture 12 rolls", { timeout: 15000 });
   await expect(saved.getByLabel("Item quantity", { exact: true })).toHaveText("3");

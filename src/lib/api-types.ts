@@ -132,6 +132,7 @@ export interface ShoppingListSubstitutionChoice {
   multibuy?: PlanningPrice["multibuy"];
 }
 export interface PlanningPrice {
+  retailerProductName?: string | null;
   substitution?: ShoppingListSubstitutionChoice | null;
   observation?: PriceObservationContext | null;
   quantityPrice?: QuantityPrice | null;
@@ -189,12 +190,14 @@ export interface PersonalComparison {
     exactMatches: PersonalComparisonCandidate[]; alternatives: PersonalComparisonCandidate[] }[];
 }
 export interface ResearchPriceReport {
+  researchQuery?: string | null; productName?: string | null; packLabel?: string | null; locationName?: string | null;
   candidateId: string; researchJobId: string; retailer: string; sourceUrl: string;
   reportedPrice: number | null; currency: string; reportedAt: string; submittedAt: string;
   priceScope: string; locationId: string | null; match: string; evidence: string;
   unitPrice: number | null; unitBasis: string | null;
 }
 export interface PlanningItem {
+  researchGroup?: { id: string; query: string } | null;
   researchReports?: ResearchPriceReport[] | null;
   personalComparison?: PersonalComparison | null;
   packAlternatives?: PackAlternative[] | null;
