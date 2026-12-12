@@ -448,7 +448,10 @@ export default function ShoppingListApp() {
                 >
                   <label className="min-w-48 flex-1 text-sm font-medium">
                     New list name (optional)
+                    <span id="list-name-help" className="mt-1 block text-xs font-normal text-slate-600">Use a descriptive name, such as “Weekly groceries”, to help your AI choose the right list.</span>
                     <input
+                      aria-label="New list name (optional)"
+                      aria-describedby="list-name-help"
                       maxLength={200}
                       className="mt-1 block w-full rounded-xl border border-slate-300 p-3"
                       value={newListName}
@@ -554,26 +557,7 @@ export default function ShoppingListApp() {
             </button>
           </section>
         ) : (
-          <div className="grid items-start gap-7 lg:grid-cols-[340px_1fr]">
-            <aside className="space-y-5 lg:sticky lg:top-6">
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="add-products">
-                <h2 id="add-products" className="text-lg font-semibold">Add products your way</h2>
-                <p className="mt-3 text-sm leading-6 text-slate-600">Add an item without a price, or use your connected AI app to research and choose products.</p>
-                <Link href={session?.shoppingListId ? `/research?listId=${session.shoppingListId}` : "/research"} className={primary + " mt-4"}>Research or add an item</Link>
-                <p className="mt-3 text-xs leading-5 text-slate-500">
-                  AI research and manual items work on mobile and desktop. Opening an AI app does not run research automatically.
-                </p>
-              </section>
-              <div className="rounded-2xl border border-slate-200 p-5">
-                <h3 className="text-sm font-semibold">A note on prices</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-500">
-                  These are observed page prices. Your store’s price and
-                  availability may differ. We’ll always show what we could
-                  verify.
-                </p>
-              </div>
-            </aside>
-            <div>
+          <div>
               {session.shoppingListId && linkedList !== undefined && (linkedList === null || linkResolvedFor === `${session.account.id}:${linkedList}`) && (
                 <ShoppingListItems
                   key={`${session.account.id}:${session.shoppingListId}`}
@@ -582,37 +566,9 @@ export default function ShoppingListApp() {
                   onExpired={endSession}
                 />
               )}
-            </div>
           </div>
         )}
-        <section
-          className="mt-10 border-t border-slate-200 pt-6"
-          aria-label="Retailer support"
-        >
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-            <span className="text-xs font-semibold tracking-widest text-slate-400">
-              RETAILER SUPPORT
-            </span>
-            <span className="font-semibold text-slate-700">
-              Coles · Woolworths · ALDI{" "}
-              <span className="ml-1 rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-700">
-                AI research
-              </span>
-            </span>
-            <span className="text-slate-400">
-              Review suggestions and choose what to save
-            </span>
-            <span className="text-slate-400">
-              Research coverage depends on your AI app and available evidence
-            </span>
-          </div>
-          <p className="mt-4 text-xs leading-6 text-slate-400">
-            MyShoppingList is independent of these retailers. Comparison
-            coverage varies by retailer. Some prices need verification. Existing
-            list-item quantities are replaced when you save the same product
-            again.
-          </p>
-        </section>
+
       </main>
     </>
   );

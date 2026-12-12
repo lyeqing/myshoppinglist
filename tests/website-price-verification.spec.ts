@@ -198,4 +198,6 @@ test("research timestamp wording never implies independent retailer verification
   await expect(page.getByText(/AI report timestamp:/)).toBeVisible();
   await expect(page.getByText(/not an independent verification/)).toBeVisible();
   await expect(page.getByText(/^Observed /)).toHaveCount(0);
+  await expect(page.getByText("$4.00 reported, unverified", { exact: true })).toBeVisible();
+  await expect(page.getByText(/AUD 4.00/)).toHaveCount(0);
 });

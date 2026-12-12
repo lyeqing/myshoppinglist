@@ -13,6 +13,7 @@ import ComparisonStoreContextPanel from "./comparison-store-context";
 import Link from "next/link";
 import ComparisonPreferences from "./comparison-preferences";
 import ShoppingListItemCard from "./shopping-list-item-card";
+import ShoppingListProductGroups from "./shopping-list-product-group";
 import PackDiscoveryControls from "./pack-discovery-controls";
 import ShoppingListCostSummary from "./shopping-list-cost-summary";
 import {
@@ -237,8 +238,7 @@ export default function ShoppingListItems({
         />
       )}
       {plan && !saving && !error && <ShoppingListCostSummary plan={plan} />}
-      <div className="space-y-4">
-        {plan?.items.map((row) => (
+      <ShoppingListProductGroups rows={plan?.items ?? []} renderItem={(row) => (
           <ShoppingListItemCard
             key={row.item.id}
             row={row}
@@ -252,8 +252,7 @@ export default function ShoppingListItems({
               null
             }
           />
-        ))}
-      </div>
+        )} />
       {loading && (
         <p role="status" className="mt-3 text-sm text-slate-500">
           Loading list items…
