@@ -188,7 +188,14 @@ export interface PersonalComparison {
   retailers: { code: string; name: string; status: string; message: string | null;
     exactMatches: PersonalComparisonCandidate[]; alternatives: PersonalComparisonCandidate[] }[];
 }
+export interface ResearchPriceReport {
+  candidateId: string; researchJobId: string; retailer: string; sourceUrl: string;
+  reportedPrice: number | null; currency: string; reportedAt: string; submittedAt: string;
+  priceScope: string; locationId: string | null; match: string; evidence: string;
+  unitPrice: number | null; unitBasis: string | null;
+}
 export interface PlanningItem {
+  researchReports?: ResearchPriceReport[] | null;
   personalComparison?: PersonalComparison | null;
   packAlternatives?: PackAlternative[] | null;
   brandAlternatives?: BrandAlternative[] | null;

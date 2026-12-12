@@ -121,3 +121,56 @@ for (const path of ["/settings", "/products/history", "/favorites", "/essentials
     expect(state.logoutRequests).toBe(2);
   });
 }
+
+for (const storageAvailable of [true, false]) {
+  test(`real two-tab sign-out clears private views with storage ${storageAvailable ? "available" : "blocked"}`, async ({ page, context }) => {
+    if (!storageAvailable) await context.addInitScript(() => {
+      Storage.prototype.setItem = () => { throw new DOMException("Blocked", "SecurityError"); };
+    });
+    const first = await fixture(page);
+    const secondPage = await context.newPage();
+    const second = await fixture(secondPage);
+    await page.goto("/");
+    await secondPage.goto("/products/history");
+    await expect(secondPage.getByRole("group", { name: "Signed in as Alice Shopper", exact: true })).toBeVisible();
+    await expect(secondPage.getByRole("heading", { name: "Private coffee", exact: true })).toBeVisible();
+    second.account = null;
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(secondPage.getByRole("group", { name: "Signed in as Alice Shopper", exact: true })).toHaveCount(0);
+    await expect(secondPage.getByRole("heading", { name: "Private coffee", exact: true })).toHaveCount(0);
+    await expect(secondPage.locator("header")).toContainText("Guest · Not signed in");
+    expect(first.logoutRequests).toBe(1);
+    const notification = await page.evaluate(() => { try { return localStorage.getItem("myshoppinglist-session-notification"); } catch { return null; } });
+    if (storageAvailable) expect(notification).toMatch(/^[a-f0-9-]{36}$/);
+    await secondPage.close();
+  });
+}
+test("real two-tab account switch replaces the previous identity without a notification loop", async ({ page, context }) => {
+  const first = await fixture(page);
+  const secondPage = await context.newPage();
+  const second = await fixture(secondPage);
+  await page.goto("/");
+  await secondPage.goto("/");
+  await expect(secondPage.getByRole("group", { name: "Signed in as Alice Shopper", exact: true })).toBeVisible();
+  await secondPage.evaluate(() => {
+    (window as unknown as { notificationCount: number }).notificationCount = 0;
+    window.addEventListener("myshoppinglist-session-changed", () => { (window as unknown as { notificationCount: number }).notificationCount++; });
+  });
+  first.account = second.account = { id: 2, displayName: "Bob Shopper" };
+  await page.evaluate(() => window.dispatchEvent(new Event("myshoppinglist-session-changed")));
+  await expect(secondPage.getByRole("group", { name: "Signed in as Bob Shopper", exact: true })).toBeVisible();
+  await expect(secondPage.getByRole("option", { name: "Alice Shopper's list" })).toHaveCount(0);
+  await expect(secondPage.getByLabel("Selected list")).toHaveValue("2");
+  expect(await secondPage.evaluate(() => (window as unknown as { notificationCount: number }).notificationCount)).toBe(1);
+  await secondPage.close();
+});
+
+test("browser back cache restoration revalidates the private account view", async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto("/products/history");
+  await expect(page.getByRole("heading", { name: "Private coffee", exact: true })).toBeVisible();
+  state.account = null;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(page.getByRole("heading", { name: "Private coffee", exact: true })).toHaveCount(0);
+  await expect(page.locator("header")).toContainText("Guest · Not signed in");
+});
