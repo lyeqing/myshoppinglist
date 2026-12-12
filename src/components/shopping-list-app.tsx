@@ -30,6 +30,12 @@ export default function ShoppingListApp() {
   );
   const [newListName, setNewListName] = useState("");
   const [listError, setListError] = useState("");
+  const [listFeedback, setListFeedback] = useState<{
+    action: "create" | "delete" | "archive";
+    text: string;
+    accountId: number;
+    listId: number | null;
+  } | null>(null);
   const [linkedList, setLinkedList] = useState<string | null | undefined>(undefined);
   const [linkResolvedFor, setLinkResolvedFor] = useState<string | null>(null);
   const [linkError, setLinkError] = useState("");
@@ -39,6 +45,7 @@ export default function ShoppingListApp() {
       setLinkedList(values.length === 0 ? null : values.length === 1 ? values[0] : "invalid");
       setLinkResolvedFor(null);
       setLinkError("");
+      setListFeedback(null);
     };
     readLink();
     window.addEventListener("popstate", readLink);
@@ -62,6 +69,8 @@ export default function ShoppingListApp() {
     setBooting,
     setRestoreError,
   } = useShoppingStore((state) => state.actions);
+  const feedback = listFeedback?.accountId === session?.account.id
+    && listFeedback?.listId === session?.shoppingListId ? listFeedback : null;
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [accountMode, setAccountMode] = useState<"register" | "login" | null>(
@@ -82,6 +91,7 @@ export default function ShoppingListApp() {
       setAuthBusy(false);
       authPending.current = false;
       setNotice("");
+      setListFeedback(null);
       setRestoreAttempt((value) => value + 1);
     };
     window.addEventListener("myshoppinglist-session-changed", changed);
@@ -94,6 +104,7 @@ export default function ShoppingListApp() {
       if (authPending.current) return;
       generation.current++;
       clearSession();
+      setListFeedback(null);
       setNotice(text);
     },
     [clearSession],
@@ -163,6 +174,7 @@ export default function ShoppingListApp() {
       generation.current++;
       setSession(current);
       setAccountMode(null);
+      setListFeedback(null);
       setNotice(
         sameList
           ? "Your account is ready. Your list and edits are kept."
@@ -241,6 +253,7 @@ export default function ShoppingListApp() {
     const version = generation.current;
     setManaging(true);
     setListError("");
+    setListFeedback(null);
     try {
       let created: ShoppingListSummary | undefined;
       if (action === "create")
@@ -272,13 +285,17 @@ export default function ShoppingListApp() {
         shoppingListId: created?.id ?? value.lists[0]?.id ?? null,
       });
       setNewListName("");
-      setNotice(
-        action === "create"
+      setNotice("");
+      setListFeedback({
+        action,
+        accountId: session.account.id,
+        listId: created?.id ?? value.lists[0]?.id ?? null,
+        text: action === "create"
           ? "Your new list is ready."
           : action === "archive"
             ? "List archived. Find it in History."
             : "List deleted permanently.",
-      );
+      });
     } catch (error) {
       if (version === generation.current) {
         setListError(message(error));
@@ -381,7 +398,7 @@ export default function ShoppingListApp() {
                   {management.lists.length} of {management.limit} active lists ·{" "}
                   {management.isPaid ? "Paid account" : "Free account"}
                 </p>
-                <div className="flex flex-wrap items-end gap-3">
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
                   <label className="min-w-48 flex-1 text-sm font-medium">
                     Selected list
                     <select
@@ -414,54 +431,62 @@ export default function ShoppingListApp() {
                       ))}
                     </select>
                   </label>
-                  {management.isPaid && (
-                    <button
-                      className={secondary}
-                      disabled={
-                        managing ||
-                        authBusy ||
-                        !session.shoppingListId
-                      }
-                      onClick={() => void manageList("archive")}
-                    >
-                      Archive list
-                    </button>
-                  )}
-                  <button
-                    className={`${secondary} text-red-700`}
-                    disabled={
-                      managing ||
-                      authBusy ||
-                      !session.shoppingListId
-                    }
-                    onClick={() => void manageList("delete")}
-                  >
-                    Delete list
-                  </button>
+                  <div className="flex flex-col items-start gap-2 sm:pt-6">
+                    <div className="flex flex-wrap gap-3">
+                      {management.isPaid && (
+                        <button
+                          className={secondary}
+                          disabled={
+                            managing ||
+                            authBusy ||
+                            !session.shoppingListId
+                          }
+                          onClick={() => void manageList("archive")}
+                        >
+                          Archive list
+                        </button>
+                      )}
+                      <button
+                        className={`${secondary} text-red-700`}
+                        disabled={
+                          managing ||
+                          authBusy ||
+                          !session.shoppingListId
+                        }
+                        onClick={() => void manageList("delete")}
+                      >
+                        Delete list
+                      </button>
+                    </div>
+                    {feedback && feedback.action !== "create" && (
+                      <p role="status" className="max-w-xs text-sm text-primary-700">{feedback.text}</p>
+                    )}
+                  </div>
                 </div>
                 <form
-                  className="mt-4 flex flex-wrap items-end gap-3"
+                  className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void manageList("create");
                   }}
                 >
-                  <label className="min-w-48 flex-1 text-sm font-medium">
-                    New list name (optional)
-                    <span id="list-name-help" className="mt-1 block text-xs font-normal text-slate-600">Use a descriptive name, such as “Weekly groceries”, to help your AI choose the right list.</span>
+                  <div className="min-w-0">
+                    <label htmlFor="new-list-name" className="block text-sm font-medium">New list name (optional)</label>
                     <input
+                      id="new-list-name"
                       aria-label="New list name (optional)"
                       aria-describedby="list-name-help"
                       maxLength={200}
-                      className="mt-1 block w-full rounded-xl border border-slate-300 p-3"
+                      className="mt-1 block w-full rounded-xl border border-slate-300 p-3 focus-visible:outline-2! focus-visible:-outline-offset-2!"
                       value={newListName}
                       onChange={(event) => setNewListName(event.target.value)}
                       placeholder="Leave blank for an automatic name"
                       disabled={managing || authBusy}
                     />
-                  </label>
+                    <p id="list-name-help" className="mt-2 text-xs text-slate-600">Use a descriptive name, such as “Weekly groceries”, to help your AI choose the right list.</p>
+                  </div>
                   <button
-                    className={primary}
+                    className={`${primary} self-start sm:mt-6`}
                     disabled={
                       managing ||
                       authBusy ||
@@ -470,6 +495,9 @@ export default function ShoppingListApp() {
                   >
                     Create new list
                   </button>
+                  {feedback?.action === "create" && (
+                    <p role="status" className="text-sm text-primary-700 sm:col-span-2">{feedback.text}</p>
+                  )}
                 </form>
                 {management.lists.length >= management.limit && (
                   <p className="mt-3 text-sm text-amber-800">

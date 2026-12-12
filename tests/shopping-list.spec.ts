@@ -8,6 +8,7 @@ for (const paid of [false, true]) {
     let lists = [
       { id: 1, name: "Weekly", createdDate: timestamp, updatedDate: timestamp },
     ];
+    let accountId = 1;
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       const method = route.request().method();
@@ -15,8 +16,8 @@ for (const paid of [false, true]) {
         return route.fulfill({
           json: {
             account: {
-              id: 1,
-              displayName: "Alex",
+              id: accountId,
+              displayName: accountId === 1 ? "Alex" : "Sam",
               isTrial: false,
               isPaid: paid,
             },
@@ -61,9 +62,27 @@ for (const paid of [false, true]) {
     });
     await page.goto("/");
     await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Products", exact: true })).toHaveAttribute("href", "/products/history");
-    await page.getByLabel("New list name (optional)").fill("Weekend");
+    const management = page.getByRole("region", { name: "Manage shopping lists", exact: true });
+    const nameInput = management.getByLabel("New list name (optional)", { exact: true });
+    await nameInput.focus();
+    await expect(nameInput).toBeFocused();
+    await expect(nameInput).toHaveCSS("outline-width", "2px");
+    await expect(nameInput).toHaveCSS("outline-offset", "-2px");
+    await expect(nameInput).toHaveAttribute("aria-describedby", "list-name-help");
+    const inputBounds = (await nameInput.boundingBox())!;
+    const help = management.getByText(/Use a descriptive name/);
+    await expect(help).toBeVisible();
+    const helpBounds = (await help.boundingBox())!;
+    expect(helpBounds.y - (inputBounds.y + inputBounds.height)).toBeGreaterThanOrEqual(8);
+    await page.screenshot({ path: test.info().outputPath("list-name-focus.png"), fullPage: true });
+    await nameInput.fill("Weekend");
     await page.getByRole("button", { name: "Create new list" }).click();
     await expect(page.getByLabel("Selected list")).toHaveValue("2");
+    await expect(management.locator("form").getByRole("status")).toHaveText("Your new list is ready.");
+    await expect(page.getByText("Your new list is ready.", { exact: true })).toHaveCount(1);
+    await management.getByLabel("Selected list", { exact: true }).selectOption("1");
+    await expect(management.getByRole("status")).toHaveCount(0);
+    await management.getByLabel("Selected list", { exact: true }).selectOption("2");
     if (!paid) {
       await expect(
         page.getByRole("button", { name: "Create new list" }),
@@ -76,13 +95,23 @@ for (const paid of [false, true]) {
       ).toHaveCount(0);
       page.once("dialog", (dialog) => dialog.accept());
     }
-    await page
-      .getByRole("button", {
+    const action = management.getByRole("button", {
         name: paid ? "Archive list" : "Delete list",
         exact: true,
-      })
-      .click();
+      });
+    const beforeActionBounds = (await action.boundingBox())!;
+    await action.click();
     await expect(page.getByLabel("Selected list")).toHaveValue("1");
+    const outcome = paid ? "List archived. Find it in History." : "List deleted permanently.";
+    const feedback = management.getByRole("status");
+    await expect(feedback).toHaveText(outcome);
+    await expect(page.getByText(outcome, { exact: true })).toHaveCount(1);
+    const actionBounds = (await action.boundingBox())!;
+    expect(Math.abs(actionBounds.y - beforeActionBounds.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(actionBounds.x - beforeActionBounds.x)).toBeLessThanOrEqual(1);
+    const feedbackBounds = (await feedback.boundingBox())!;
+    expect(feedbackBounds.y - (actionBounds.y + actionBounds.height)).toBeGreaterThanOrEqual(0);
+    expect(feedbackBounds.y - (actionBounds.y + actionBounds.height)).toBeLessThanOrEqual(12);
     await expect(
       page.getByRole("button", { name: "Create new list" }),
     ).toBeEnabled();
@@ -91,6 +120,11 @@ for (const paid of [false, true]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("list-action-feedback.png"), fullPage: true });
+    accountId = 2;
+    await page.evaluate(() => window.dispatchEvent(new Event("myshoppinglist-session-changed")));
+    await expect(page.getByRole("group", { name: "Signed in as Sam", exact: true })).toBeVisible();
+    await expect(page.getByText(outcome, { exact: true })).toHaveCount(0);
   });
 }
 import { createServer, type Server } from "node:http";
