@@ -1,6 +1,8 @@
 import { expect as baseExpect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
+test.use({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
+
 test.beforeAll(() => {
   if (process.env.MYSHOPPINGLIST_RESEARCH_BROWSER !== "1")
     throw new Error(
@@ -380,3 +382,23 @@ test("research list links, explicit selection and corrected issue imports preser
   await expect(page.locator("main").getByRole("alert")).toContainText("unavailable for this account");
   await expect(page.getByRole("button", { name: "Missing source price", exact: true })).toHaveCount(0);
 });
+
+for (const adminPath of ["/admin", "/superadmin"]) {
+  test(`non-administrator can switch accounts directly on ${adminPath} without gaining access`, async ({ page, context }) => {
+    const email = `admin-access-fixture-${randomUUID()}@example.test`;
+    const password = "Disposable-Admin-Access9!";
+    const registration = await context.request.post("/api/auth/register", { headers, data: { email, password, displayName: "Ordinary research shopper" } });
+    expect(registration.ok(), await registration.text()).toBe(true);
+    await page.goto(adminPath);
+    await expect(page.getByText("Signed in as Ordinary research shopper.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out and use another account", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in to my account", exact: true }).click();
+    await expect(page.getByText("Signed in as Ordinary research shopper.", { exact: true })).toBeVisible();
+    await expect(page.getByText("This account cannot open this administrator page.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Accounts", exact: true })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe(adminPath);
+  });
+}
