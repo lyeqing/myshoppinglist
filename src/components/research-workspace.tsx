@@ -708,7 +708,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                         : `${c.report.currency} ${c.report.price.toFixed(2)} reported, unverified`}
                     </p>
                     <p className="text-sm text-slate-600">
-                      Observed{" "}
+                      AI report timestamp:{" "}
                       {new Date(c.report.observedAt).toLocaleString("en-AU")}
                       {c.report.identity?.packSize
                         ? ` · ${c.report.identity.packSize} ${c.report.identity.packUnit ?? ""}`
@@ -716,6 +716,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                           ? ` · ${c.report.identity.packQuantity} units per package`
                           : " · Package size unknown"}
                     </p>
+                    <p className="text-xs text-slate-600">This is the AI-reported evidence time, not an independent verification of the retailer’s current price. Read the source evidence for its age and limitations.</p>
                     {c.comparableUnitPrice !== null && (
                       <p className="mt-2 text-sm">
                         Reported unit cost: AUD{" "}

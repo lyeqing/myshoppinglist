@@ -305,6 +305,7 @@ export default function ShoppingListApp() {
       });
       setAccountMode(null);
       endSession("You’ve signed out.");
+      window.dispatchEvent(new Event("myshoppinglist-session-changed"));
     } catch (error) {
       handleError(error, setNotice);
     } finally {

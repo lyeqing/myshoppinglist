@@ -242,3 +242,34 @@ test("account list and selected details have clean responsive layouts", async ({
   await expect(page.getByLabel("Review reason")).toBeVisible();
   await page.screenshot({ path: info.outputPath("account-access.png"), fullPage: false });
 });
+
+for (const path of ["/admin", "/superadmin"]) {
+  test(`${path} exposes a real sign-in form directly when signed out`, async ({ page, context }) => {
+    await context.clearCookies();
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Administrator access required", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "Email", exact: true }).fill("admin@example.test");
+    await page.getByLabel("Password", { exact: true }).fill("Wrong-Fixture9!");
+    await page.route("**/api/auth/login", route => route.fulfill({ status: 401, json: {} }));
+    await page.getByRole("button", { name: "Sign in to my account", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "The email or password is incorrect." })).toBeVisible();
+    await expect(page.getByLabel("Search accounts")).toHaveCount(0);
+  });
+}
+test("administrator sign-in refreshes the current protected route without another-tab navigation", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.route("**/api/admin/accounts/query**", route => route.fulfill({ json: { items: [customer(1)], total: 1, page: 1, pageSize: 25, totalPages: 1 } }));
+  await page.route("**/api/auth/login", async route => {
+    await adminCookie(page);
+    await route.fulfill({ json: { account: { id: 1, displayName: "Fixture admin", isTrial: false }, shoppingListId: 1, sessionExpiresDate: "2099-01-01T00:00:00Z" } });
+  });
+  await page.goto("/admin");
+  await page.getByRole("textbox", { name: "Email", exact: true }).fill("admin@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("Fixture-Password9!");
+  await page.getByRole("button", { name: "Sign in to my account", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Accounts", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Search accounts")).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/admin");
+});

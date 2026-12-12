@@ -1604,7 +1604,7 @@ test("AI guidance replaces extension prompts without starting collection on desk
   });
   await start(page);
   await expect(page.getByRole("heading", { name: "Add products your way" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Research or add an item" })).toHaveAttribute("href", "/research");
+  await expect(page.getByRole("link", { name: "Research or add an item" })).toHaveAttribute("href", "/research?listId=100");
   await expect(page.getByRole("link", { name: /extension/i })).toHaveCount(0);
   await expect(page.getByLabel("Product URL")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add product", exact: true })).toHaveCount(0);
@@ -1632,3 +1632,45 @@ test("saved observation reload preserves note drafts without polling or enqueuin
   await page.clock.fastForward(65000);
   expect(requests).toEqual([]);
 });
+
+for (const verified of [false, true]) {
+  test(`selected AI reports remain visible without becoming ${verified ? "preferred to verified" : "eligible"} prices`, async ({ page }) => {
+    const date = new Date().toISOString();
+    const source = "https://www.coles.com.au/product/fixture-milk-12345";
+    const product = { id: 21, name: "Reported Milk 2L", brand: "Fixture", packSize: 2000, packUnit: "mL" };
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/auth/me")) return route.fulfill({ json: { account: { id: 1, displayName: "Fixture", isTrial: false }, shoppingListId: 7, sessionExpiresDate: "2099-01-01T00:00:00Z" } });
+      if (path.endsWith("/manage")) return route.fulfill({ json: { limit: 2, isPaid: false, lists: [{ id: 7, name: "Reports" }] } });
+      if (path.endsWith("/account/products/preferences")) return route.fulfill({ json: [] });
+      if (path.endsWith("/plan")) return route.fulfill({ json: { id: 7, name: "Reports", items: [{
+        item: { id: 11, shoppingListId: 7, product, quantity: 2, notes: null, isPurchased: false, isHidden: false, updatedDate: date },
+        prices: [{ shopId: 1, shopName: "Coles", price: verified ? 4 : null, includedInTotal: verified,
+          status: verified ? "Fresh" : "Match not verified", productUrl: source, checkedDate: verified ? date : null, specialDescription: null }],
+        researchReports: [{ candidateId: "candidate", researchJobId: "job", retailer: "coles", sourceUrl: source,
+          reportedPrice: 3.4, currency: "AUD", reportedAt: "2026-12-12T00:49:28Z", submittedAt: date,
+          priceScope: "Unknown", locationId: null, match: "uncertain",
+          evidence: "Search snippet of unknown age. <script>window.researchExecuted=true</script>", unitPrice: 0.17, unitBasis: "100 mL" }]
+      }], lowest: { subtotal: verified ? 8 : 0, pricedCount: verified ? 1 : 0, missingItems: verified ? [] : [{ itemId: 11, name: product.name, reason: "No verified price" }] }, retailers: [] } });
+      return route.fulfill({ json: { items: [], nextBeforeId: null } });
+    });
+    await page.goto("/");
+    const card = page.getByRole("article", { name: product.name, exact: true });
+    const reports = card.getByRole("region", { name: "AI-reported prices", exact: true });
+    await expect(reports).toContainText("AUD 3.40 reported per package");
+    await expect(reports).toContainText("Unverified AI report · Excluded from totals");
+    await expect(reports).toContainText("AI report timestamp:");
+    await expect(reports).toContainText("Store scope: Unknown");
+    await expect(reports.getByRole("link", { name: "Review coles source" })).toHaveAttribute("href", source);
+    await reports.getByText("Source evidence and limitations", { exact: true }).click();
+    await expect(reports).toContainText("<script>window.researchExecuted=true</script>");
+    expect(await reports.locator("script").count()).toBe(0);
+    await expect(card.getByText("Observation date unavailable", { exact: true })).toHaveCount(0);
+    const summary = page.getByRole("region", { name: "Shopping cost summary", exact: true });
+    if (verified) { await expect(summary).toContainText("$8.00"); await expect(card).toContainText("Lowest observed price"); }
+    else await expect(summary).toContainText("Total unknown");
+    await page.reload();
+    await expect(reports).toContainText("AUD 3.40 reported per package");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}

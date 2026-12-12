@@ -147,6 +147,7 @@ export default function ShoppingListItemCard({
   reload: (id: number) => Promise<ListItem | null>;
 }) {
   const { item, prices } = row;
+  const reports = row.researchReports ?? [];
   const [draft, setDraft] = useState<{ notes: string; version: string } | null>(
     null,
   );
@@ -287,12 +288,24 @@ export default function ShoppingListItemCard({
           </div>
         ) : (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-            No current comparable price available.
+            {reports.length ? "No verified comparable price available. AI reports are shown below." : "No current comparable price available."}
           </p>
         )}
+        {reports.length > 0 && <section aria-label="AI-reported prices" className="mt-3 space-y-3">
+          {reports.map(report => <div key={report.candidateId} className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+            <p className="font-semibold">{report.retailer.toUpperCase()} · {report.reportedPrice === null ? "Reported price unknown" : `${report.currency} ${report.reportedPrice.toFixed(2)} reported per package`}</p>
+            <p className="mt-1 text-amber-900">Unverified AI report · Excluded from totals</p>
+            <p className="mt-1">AI report timestamp: {new Date(report.reportedAt).toLocaleString("en-AU")}</p>
+            <p className="text-xs">This is the AI-reported evidence time, not an independent verification of the retailer’s current price.</p>
+            <p className="mt-1">Store scope: {report.priceScope === "Unknown" ? "Unknown" : report.priceScope}{report.locationId ? ` · Reported location: ${report.locationId}` : " · Location unverified"}. Match: {report.match.replaceAll("_", " ")}.</p>
+            {report.unitPrice !== null && <p>Reported unit cost: {report.currency} {report.unitPrice.toFixed(4)} per {report.unitBasis}</p>}
+            {safeLink(report.sourceUrl) && <a className="mt-2 inline-block text-primary-700 underline" href={safeLink(report.sourceUrl)} target="_blank" rel="noopener noreferrer">Review {report.retailer} source</a>}
+            <details className="mt-2"><summary>Source evidence and limitations</summary><p className="mt-2 whitespace-pre-wrap break-words">{report.evidence}</p></details>
+          </div>)}
+        </section>}
         <div className="mt-3 space-y-3">
           {prices
-            .filter((p) => p !== best)
+            .filter((p) => p !== best && (p.price !== null || !reports.some(report => report.sourceUrl === p.productUrl)))
             .map((price) => (
               <PriceDetail
                 key={price.shopId}

@@ -183,3 +183,19 @@ test("real gateway handler admits only bounded verification routes and forwards 
     keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
   }
 });
+
+test("research timestamp wording never implies independent retailer verification", async ({ page }) => {
+  await fixture(page);
+  const job = "11111111-1111-4111-8111-111111111111";
+  await page.route("**/api/research", route => route.fulfill({ json: [{ id: job, query: "Old snippet report", status: "AwaitingSelection", openIssues: 1 }] }));
+  await page.route(`**/api/research/${job}`, route => route.fulfill({ json: { id: job, query: "Old snippet report", candidates: [{
+    id: "candidate", validation: "AcceptedUnverified", selectedProductId: 21, comparableUnitPrice: 0.2, unitBasis: "100 mL",
+    report: { retailer: "coles", url: productUrl, identity: { name: "Fixture Milk 2L", packSize: 2, packUnit: "L" },
+      price: 4, currency: "AUD", observedAt: checked, evidence: "Search snippet: price date unknown.", match: "uncertain" }
+  }], issues: [] } }));
+  await page.reload();
+  await page.getByRole("button", { name: "Old snippet report", exact: true }).click();
+  await expect(page.getByText(/AI report timestamp:/)).toBeVisible();
+  await expect(page.getByText(/not an independent verification/)).toBeVisible();
+  await expect(page.getByText(/^Observed /)).toHaveCount(0);
+});

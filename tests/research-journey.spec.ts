@@ -96,6 +96,10 @@ test("registration, login and research import work through the UI with the real 
   const card = page.getByRole("region", { name: "Editable shopping list" }).getByRole("article");
   await expect(card).toContainText("Kleenex UI fixture 12 rolls");
   await expect(card.getByLabel("Item quantity", { exact: true })).toHaveText("3");
+  await expect(card.getByRole("region", { name: "AI-reported prices", exact: true })).toContainText("AUD 10.00 reported per package");
+  await expect(card).toContainText("Unverified AI report · Excluded from totals");
+  await expect(card.getByRole("link", { name: "Review coles source" })).toHaveAttribute("href", response.candidates[0].url);
+
   await page.reload();
   await expect(card.getByLabel("Item quantity", { exact: true })).toHaveText("3");
   const list = page.getByRole("region", { name: "Editable shopping list" });

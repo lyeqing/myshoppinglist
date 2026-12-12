@@ -28,7 +28,7 @@ export default function AccountForm({ mode, accountId, onSuccess, onBusy, onClos
     try {
       const session = await api<Session>(`/auth/${mode}`, { method: "POST", signal: request.signal,
         body: JSON.stringify(register ? { email: email.trim(), password, displayName: name.trim() } : { email: email.trim(), password }) });
-      if (!request.signal.aborted) { setPassword(""); setShowPassword(false); if (register) window.dispatchEvent(new Event("myshoppinglist-signup-completed")); onSuccess(session); }
+      if (!request.signal.aborted) { setPassword(""); setShowPassword(false); if (register) window.dispatchEvent(new Event("myshoppinglist-signup-completed")); onSuccess(session); window.dispatchEvent(new Event("myshoppinglist-session-changed")); }
     } catch (e) {
       if (!request.signal.aborted) {
         if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) { setPassword(""); setShowPassword(false); }
