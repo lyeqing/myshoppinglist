@@ -133,7 +133,8 @@ async function forward(
     if (websitePriceVerification && request.nextUrl.search) return reply(400, "Price checks do not accept query parameters.");
     if (socialCallback) {
       const query = request.nextUrl.searchParams;
-      if (request.nextUrl.search.length > 12000 || [...query.keys()].some(key => !["code", "state", "error", "error_description", "error_reason", "error_code", "scope", "authuser", "prompt", "hd", "session_state"].includes(key) || query.getAll(key).length !== 1))
+      const googleIssuer = route === "auth/social/callback/google" && query.get("iss") === "https://accounts.google.com";
+      if (request.nextUrl.search.length > 12000 || [...query.keys()].some(key => !(key === "iss" ? googleIssuer : ["code", "state", "error", "error_description", "error_reason", "error_code", "scope", "authuser", "prompt", "hd", "session_state"].includes(key)) || query.getAll(key).length !== 1))
         return reply(400, "This sign-in response is invalid. Start again.");
       target.search = request.nextUrl.search;
     } else if (social && request.nextUrl.search) return reply(400, "Unexpected sign-in parameters.");

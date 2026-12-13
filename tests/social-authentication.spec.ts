@@ -367,8 +367,10 @@ test("gateway forwards only social cookies and fixed callbacks and rejects unsaf
   const websiteOrigin = new URL(testInfo.project.use.baseURL!).origin;
   let calls = 0,
     unsafe = false;
+  let upstreamUrl: string | undefined;
   const server = createServer((incoming, outgoing) => {
     calls++;
+    upstreamUrl = incoming.url;
     const callback = incoming.url?.startsWith(
       "/api/auth/social/callback/google",
     );
@@ -422,6 +424,28 @@ test("gateway forwards only social cookies and fixed callbacks and rejects unsaf
         await request.get("/api/auth/social/callback/google?unknown=secret")
       ).status(),
     ).toBe(400);
+    const issuerCallback = "/api/auth/social/callback/google?code=fixture&state=fixture&iss=https%3A%2F%2Faccounts.google.com";
+    const issuerResponse = await request.get(issuerCallback, { maxRedirects: 0 });
+    expect(issuerResponse.status()).toBe(302);
+    expect(issuerResponse.headers().location).toBe(websiteOrigin + "/account/social");
+    expect(upstreamUrl).toBe(issuerCallback);
+    const errorCallback = "/api/auth/social/callback/google?error=access_denied&state=fixture&iss=https%3A%2F%2Faccounts.google.com";
+    expect((await request.get(errorCallback, { maxRedirects: 0 })).status()).toBe(302);
+    expect(upstreamUrl).toBe(errorCallback);
+    const callsBeforeInvalid = calls;
+    for (const invalidCallback of [
+      "/google?code=fixture&state=fixture&iss=https%3A%2F%2Fattacker.example",
+      "/google?code=fixture&state=fixture&iss=",
+      "/google?code=fixture&state=fixture&iss=https%3A%2F%2Faccounts.google.com%2F",
+      "/google?code=fixture&state=fixture&iss=https%3A%2F%2Faccounts.google.com&iss=https%3A%2F%2Faccounts.google.com",
+      "/google?code=fixture&code=duplicate&state=fixture",
+      "/google?code=fixture&state=fixture&state=duplicate",
+      "/microsoft?code=fixture&state=fixture&iss=https%3A%2F%2Faccounts.google.com",
+      "/facebook?code=fixture&state=fixture&iss=https%3A%2F%2Faccounts.google.com",
+    ]) {
+      expect((await request.get("/api/auth/social/callback" + invalidCallback, { maxRedirects: 0 })).status()).toBe(400);
+    }
+    expect(calls).toBe(callsBeforeInvalid);
     unsafe = true;
     expect(
       (await request.post("/api/auth/social/start", options)).status(),
