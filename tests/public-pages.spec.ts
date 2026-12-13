@@ -51,7 +51,7 @@ test("document CSP uses fresh server nonces and rejects injected scripts without
 });
 
 test("public content and metadata are present in initial HTML with a public-only sitemap", async ({ request }) => {
-  const routes = ["/", "/features", "/how-it-works", "/extension", "/faq", "/pricing", "/support", "/privacy"];
+  const routes = ["/", "/features", "/how-it-works", "/extension", "/faq", "/pricing", "/support", "/privacy", "/terms"];
   const titles = new Set<string>();
   for (const route of routes) {
     const response = await request.get(route); expect(response.ok()).toBe(true); const html = await response.text();
@@ -73,7 +73,7 @@ test("public content and metadata are present in initial HTML with a public-only
 
 test("public pages fit mobile and private pages remain noindex without private data", async ({ page }) => {
   test.setTimeout(90000); // Fifteen routes include first-time Next development compilation.
-  for (const route of ["/features", "/how-it-works", "/extension", "/faq", "/pricing", "/privacy"]) {
+  for (const route of ["/features", "/how-it-works", "/extension", "/faq", "/pricing", "/privacy", "/terms"]) {
     await page.goto(route); await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.getByRole("navigation", { name: "About MyShoppingList" })).toBeVisible();
@@ -83,6 +83,23 @@ test("public pages fit mobile and private pages remain noindex without private d
     await page.goto(route); await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   }
   await expect(page.getByRole("heading", { name: "Administrator access required" })).toBeVisible();
+});
+
+test("terms are available without sign-in and linked from the footer", async ({ page }) => {
+  await page.goto("/features");
+  const terms = page.getByRole("navigation", { name: "About MyShoppingList" }).getByRole("link", { name: "Terms", exact: true });
+  await expect(terms).toHaveAttribute("href", "/terms");
+  await terms.focus();
+  await terms.press("Enter");
+  await expect(page).toHaveURL(/\/terms$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Terms of Service", exact: true })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main).toContainText("Louis Liu as an individual");
+  await expect(main.getByRole("link", { name: "support@myshoppinglist.win", exact: true }).first()).toHaveAttribute("href", "mailto:support@myshoppinglist.win");
+  await expect(main).toContainText("AI-reported prices are unverified and excluded from definitive basket totals");
+  await expect(main).toContainText("Australian Consumer Law");
+  await expect(main.getByRole("link", { name: "Privacy Policy", exact: true })).toHaveAttribute("href", "/privacy");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("campaign tracking requires consent, retains only a source slug and stops on withdrawal", async ({ page }) => {
