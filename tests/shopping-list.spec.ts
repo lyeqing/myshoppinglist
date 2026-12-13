@@ -1722,7 +1722,7 @@ test("request groups keep retailer choices, locations, sizes and edits independe
 });
 
 for (const verified of [false, true]) {
-  test(`selected AI reports remain visible without becoming ${verified ? "preferred to verified" : "eligible"} prices`, async ({ page }) => {
+  test(`selected AI prices contribute while ${verified ? "independent observed prices retain priority" : "sources stay visible"}`, async ({ page }) => {
     const date = new Date().toISOString();
     const source = "https://www.coles.com.au/product/fixture-milk-12345";
     const product = { id: 21, name: "Reported Milk 2L", brand: "Fixture", packSize: 2000, packUnit: "mL" };
@@ -1734,13 +1734,14 @@ for (const verified of [false, true]) {
       if (path.endsWith("/plan")) return route.fulfill({ json: { id: 7, name: "Reports", items: [{
         item: { id: 11, shoppingListId: 7, product, quantity: 2, notes: null, isPurchased: false, isHidden: false, updatedDate: date },
         researchGroup: { id: "job", query: "Milk for the week" },
-        prices: [{ shopId: 1, shopName: "Coles", price: verified ? 4 : null, includedInTotal: verified,
-          status: verified ? "Fresh" : "Match not verified", productUrl: source, checkedDate: verified ? date : null, specialDescription: null }],
+        prices: [{ shopId: 1, shopName: "Coles", price: verified ? 4 : 3.4, includedInTotal: true,
+          status: verified ? "Fresh" : "AI price", productUrl: source, checkedDate: date, specialDescription: null,
+          observation: { sourceType: verified ? "RetailerPage" : "AiResearch", priceScope: "Unknown", sourceUrl: source } }],
         researchReports: [{ candidateId: "candidate", researchJobId: "job", retailer: "coles", sourceUrl: source,
           reportedPrice: 3.4, currency: "AUD", reportedAt: "2026-12-12T00:49:28Z", submittedAt: date,
           priceScope: "Unknown", locationId: null, match: "uncertain",
           evidence: "Search snippet of unknown age. <script>window.researchExecuted=true</script>", unitPrice: 0.17, unitBasis: "100 mL" }]
-      }], lowest: { subtotal: verified ? 8 : 0, pricedCount: verified ? 1 : 0, missingItems: verified ? [] : [{ itemId: 11, name: product.name, reason: "No verified price" }] }, retailers: [] } });
+      }], lowest: { subtotal: verified ? 8 : 6.8, pricedCount: 1, missingItems: [] }, retailers: [] } });
       return route.fulfill({ json: { items: [], nextBeforeId: null } });
     });
     await page.goto("/");
@@ -1749,7 +1750,7 @@ for (const verified of [false, true]) {
     const card = group.getByRole("article", { name: product.name, exact: true });
     const reports = card.getByRole("region", { name: "AI-reported prices", exact: true });
     await expect(reports).toContainText("$3.40 reported per package");
-    await expect(reports).toContainText("Unverified AI report · Excluded from totals");
+    await expect(reports).toContainText("AI-found price");
     await expect(reports).toContainText("AI report timestamp:");
     await expect(reports).toContainText("Store scope: Unknown");
     await expect(reports.getByRole("link", { name: "Review coles source" })).toHaveAttribute("href", source);
@@ -1759,10 +1760,70 @@ for (const verified of [false, true]) {
     await expect(card.getByText("Observation date unavailable", { exact: true })).toHaveCount(0);
     const summary = page.getByRole("region", { name: "Shopping cost summary", exact: true });
     if (verified) { await expect(summary).toContainText("$8.00"); await expect(card).toContainText("Lowest observed price"); }
-    else await expect(summary).toContainText("Total unknown");
+    else await expect(summary).toContainText("$6.80");
     await page.reload();
     await group.locator("summary").first().click();
     await expect(reports).toContainText("$3.40 reported per package");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
+
+
+test("one persisted store choice per group and AI prices drive selected and store baskets", async ({ page }) => {
+  const date = new Date().toISOString();
+  let selected: number | null = null;
+  let revision = "v1";
+  let rejectNext = false;
+  const requests: unknown[] = [];
+  const source = (shop: number) => shop === 3 ? "https://www.aldi.com.au/product/cucina-spaghetti-000000000000656172" : shop === 2 ? "https://www.woolworths.com.au/shop/productdetails/123/fixture" : "https://www.coles.com.au/product/fixture-123";
+  const options = [{ id: 51, shop: 1, store: "Coles", price: 1 }, { id: 52, shop: 2, store: "Woolworths", price: 1.2 }, { id: 53, shop: 3, store: "ALDI", price: .89 }];
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/auth/me")) return route.fulfill({ json: { account: { id: 1, displayName: "Fixture", isTrial: false }, shoppingListId: 7, sessionExpiresDate: "2099-01-01T00:00:00Z" } });
+    if (path.endsWith("/manage")) return route.fulfill({ json: { limit: 2, isPaid: false, lists: [{ id: 7, name: "Grouped groceries" }] } });
+    if (path.endsWith("/account/products/preferences")) return route.fulfill({ json: options.map(o => ({ productId: o.id, isFavorite: false, isEssential: false })) });
+    if (path.endsWith("/group-choice")) {
+      const body = route.request().postDataJSON(); requests.push(body);
+      expect(body.expectedAccountId).toBe(1); expect(body.expectedRevision).toBe(revision);
+      if (rejectNext) { rejectNext = false; return route.fulfill({ status: 409, json: { title: "This group changed. Reload before choosing an option." } }); }
+      selected = Number(path.split("/").at(-2)); revision = "v" + (requests.length + 1);
+      return route.fulfill({ status: 204 });
+    }
+    if (path.endsWith("/plan")) {
+      const chosen = options.find(o => o.id === selected);
+      const basket = (shopId: number | null, name: string, price: number | null) => ({ shopId, name, subtotal: price === null ? 0 : price * 2, pricedCount: price === null ? 0 : 1,
+        missingItems: price === null ? [{ itemId: 51, name: "Spaghetti", reason: "Choose a product and store option" }] : [], needsChoiceCount: price === null ? 1 : 0 });
+      return route.fulfill({ json: { id: 7, name: "Grouped groceries", groupCount: 1,
+        selected: basket(null, "Your shopping total", chosen?.price ?? null), lowest: basket(null, "Lowest available basket", .89),
+        retailers: options.map(o => basket(o.shop, o.store, o.price)),
+        items: options.map(o => ({ item: { id: o.id, shoppingListId: 7, product: { id: o.id, name: o.store + " Spaghetti", packSize: 500, packUnit: "g" }, quantity: 2, notes: null, isPurchased: false, isHidden: false, preferredShopId: o.shop, updatedDate: date },
+          researchGroup: { id: "group", query: "Spaghetti", isChosen: o.id === selected, revision },
+          prices: [{ shopId: o.shop, shopName: o.store, price: o.price, includedInTotal: true, status: "AI price", productUrl: source(o.shop), checkedDate: date, specialDescription: null,
+            observation: { sourceType: "AiResearch", priceScope: "Unknown", sourceUrl: source(o.shop) } }] })) } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/");
+  const summary = page.getByRole("region", { name: "Shopping cost summary", exact: true });
+  await expect(summary).toContainText("Your shopping total"); await expect(summary).toContainText("Total unknown");
+  await expect(summary).toContainText("$2.00"); await expect(summary).toContainText("$2.40"); await expect(summary).toContainText("$1.78");
+  const group = page.getByRole("region", { name: "Shopping request: Spaghetti", exact: true });
+  await group.locator("summary").nth(2).click();
+  await expect(group).toContainText("Source: AI-found price");
+  await expect(group.getByRole("link", { name: "View price source at ALDI (opens in a new tab)", exact: true })).toHaveAttribute("href", source(3));
+  await group.getByRole("button", { name: "Buy this option at ALDI", exact: true }).click();
+  await expect(group.getByRole("button", { name: "Chosen: ALDI", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(summary.getByText("Total unknown", { exact: true })).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  await page.reload(); await group.locator("summary").nth(2).click();
+  await expect(group.getByRole("button", { name: "Chosen: ALDI", exact: true })).toBeVisible();
+  await group.locator("summary").nth(0).click(); rejectNext = true;
+  await group.getByRole("button", { name: "Buy this option at Coles", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "This group changed" })).toBeVisible(); expect(selected).toBe(53);
+  await page.getByRole("button", { name: "Reload list", exact: true }).click();
+  await group.getByRole("button", { name: "Buy this option at Coles", exact: true }).click();
+  await expect(group.getByRole("button", { name: "Chosen: Coles", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(group.getByRole("button", { name: "Buy this option at ALDI", exact: true })).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("group-basket-totals.png"), fullPage: true });
+});

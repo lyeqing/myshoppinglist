@@ -42,6 +42,7 @@ export function createShoppingPreferencesStore() {
     setPreferredOnly: (enabled: boolean) => void;
     setDifferentPackSizes: (enabled: boolean) => void;
     setDifferentBrands: (enabled: boolean) => void;
+    setAutoRefreshAiPrices: (enabled: boolean) => void;
     dispose: () => void;
   }>((set, get) => ({
     session: null,
@@ -178,6 +179,7 @@ export function createShoppingPreferencesStore() {
           ? { draft: { ...s.draft, includeDifferentPackSizes }, notice: "" }
           : {},
       ),
+    setAutoRefreshAiPrices: (autoRefreshAiPrices) => set((s) => s.draft ? { draft: { ...s.draft, autoRefreshAiPrices }, notice: "" } : {}),
     setDifferentBrands: (includeDifferentBrands) =>
       set((s) =>
         s.draft && !s.saving && !s.loading && !s.conflict
@@ -327,6 +329,7 @@ export function createShoppingPreferencesStore() {
               compareOnlyPreferredShops: draft.compareOnlyPreferredShops,
               includeDifferentPackSizes: draft.includeDifferentPackSizes,
               includeDifferentBrands: draft.includeDifferentBrands,
+              autoRefreshAiPrices: draft.autoRefreshAiPrices ?? false,
               shops: draft.shops,
               ...(draft.branches !== undefined
                 ? {

@@ -27,7 +27,7 @@ export default function Page() {
     <section>
       <h2 className="text-2xl font-semibold">Prices, products and retailer sources</h2>
       <p className="mt-3">MyShoppingList helps organise shopping and compare available information; it does not sell the groceries shown. Retailer names and source links identify where information was found and do not imply retailer endorsement or affiliation.</p>
-      <p className="mt-3">Prices, stock, offers and package sizes can change and may differ by store, location or online channel. A source link or recent report is not a guarantee of the price you will pay. AI-reported prices are unverified and excluded from definitive basket totals. Missing prices remain unknown, and an incomplete basket cannot establish the cheapest complete shop. Different brands and sizes may be alternatives rather than identical products. Check the retailer’s current price, availability, ingredients and suitability before buying.</p>
+      <p className="mt-3">Prices, stock, offers and package sizes can change and may differ by store, location or online channel. A source link or recent report is not a guarantee of the price you will pay. Saved AI prices are included in shopping calculations, with one chosen store option per product group. Missing prices remain unknown, and an incomplete basket cannot establish the cheapest complete shop. Different brands and sizes may be alternatives rather than identical products. Check the retailer’s current price, availability, ingredients and suitability before buying.</p>
     </section>
     <section>
       <h2 className="text-2xl font-semibold">Acceptable use</h2>

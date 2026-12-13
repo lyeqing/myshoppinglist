@@ -11,6 +11,8 @@ function sourceLabel(source?: string) {
       return "Chrome extension";
     case "Manual":
       return "Manually recorded";
+    case "AiResearch":
+      return "AI-found price";
     default:
       return "Source unavailable";
   }
@@ -54,7 +56,9 @@ function sourceLink(value?: string | null) {
       /^\/shop\/productdetails\/[0-9]+(?:\/[a-zA-Z0-9-]+)?\/?$/.test(
         url.pathname
       );
-    if (!coles && !woolworths) return undefined;
+    const aldi = ["aldi.com.au", "www.aldi.com.au"].includes(url.hostname)
+      && /^\/product\/[a-zA-Z0-9-]+-\d{6,24}\/?$/.test(url.pathname);
+    if (!coles && !woolworths && !aldi) return undefined;
     url.search = "";
     url.hash = "";
     return url.href;

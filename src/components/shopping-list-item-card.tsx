@@ -115,7 +115,7 @@ function PriceDetail({
       )}
       <p className="mt-1 text-xs">
         {price.retailerProductName && <span className="mb-1 block">{price.retailerProductName}</span>}
-        {priceAge(
+        {price.observation?.sourceType === "AiResearch" ? `AI report timestamp: ${price.checkedDate ? new Date(price.checkedDate).toLocaleString("en-AU") : "Unknown"}` : priceAge(
           price.checkedDate,
           price.includedInTotal && price.price !== null,
           now,
@@ -281,7 +281,7 @@ export default function ShoppingListItemCard({
             </p>
             <p className="mt-1 text-sm text-emerald-800">
               {money(best.price!)} single-item price · Total for {best.substitution?.quantity ?? item.quantity}{" "}
-              · {prices.some(p => p.substitution) ? "Includes your chosen alternative" : "Lowest observed price"}
+              · {prices.some(p => p.substitution) ? "Includes your chosen alternative" : best.observation?.sourceType === "AiResearch" ? "AI-found price" : "Lowest observed price"}
             </p>
             <div className="mt-2">
               <PriceDetail price={best} quantity={item.quantity} primary />
@@ -289,14 +289,14 @@ export default function ShoppingListItemCard({
           </div>
         ) : (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-            {reports.length ? "No verified comparable price available. AI reports are shown below." : "No current comparable price available."}
+            {reports.length ? "Price unknown. Available AI research is shown below." : "No current comparable price available."}
           </p>
         )}
         {reports.length > 0 && <section aria-label="AI-reported prices" className="mt-3 space-y-3">
           {reports.map(report => <div key={report.candidateId} className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
             <p className="font-semibold">{report.retailer.toUpperCase()} · {report.reportedPrice === null ? "Reported price unknown" : `${money(report.reportedPrice)} reported per package`}</p>
             {report.productName && <p className="mt-1">{report.productName}{report.packLabel ? ` · ${report.packLabel}` : ""}</p>}
-            <p className="mt-1 text-amber-900">Unverified AI report · Excluded from totals</p>
+            <p className="mt-1 text-amber-900">AI-found price{row.researchGroup?.isChosen && row.prices.some(price => price.shopId === item.preferredShopId && price.productUrl === report.sourceUrl) ? " · Chosen for your shopping total" : " · Available for store comparison"}</p>
             <p className="mt-1">AI report timestamp: {new Date(report.reportedAt).toLocaleString("en-AU")}</p>
             <p className="text-xs">This is the AI-reported evidence time, not an independent verification of the retailer’s current price.</p>
             <p className="mt-1">Store scope: {report.priceScope === "Unknown" ? "Unknown" : report.priceScope}{report.locationName ? ` · Reported location: ${report.locationName}` : " · Location unknown"}. Match: {report.match.replaceAll("_", " ")}.</p>

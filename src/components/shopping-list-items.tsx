@@ -193,6 +193,26 @@ export default function ShoppingListItems({
   const remove = (id: number, expectedUpdatedDate: string) =>
     change<void>(id, "DELETE", { expectedUpdatedDate });
 
+  async function choose(row: ShoppingListPlan["items"][number], shopId: number) {
+    if (mutation.current || !row.researchGroup?.revision) return;
+    const accountId = store.getState().session?.account.id;
+    const signal = lifetime.current!.signal;
+    const current = () => !signal.aborted && store.getState().session?.account.id === accountId
+      && store.getState().session?.shoppingListId === listId;
+    mutation.current = true; setSaving(true); readVersion.current++;
+    try {
+      await api(`/shopping-lists/${listId}/items/${row.item.id}/group-choice`, {
+        method: "PUT", signal,
+        body: JSON.stringify({ expectedAccountId: accountId, groupId: row.researchGroup.id,
+          expectedRevision: row.researchGroup.revision, shopId }),
+      });
+      if (!current()) return;
+      mutation.current = false;
+      await load();
+    } catch (e) { if (current()) handle(e); }
+    finally { mutation.current = false; if (current()) setSaving(false); }
+  }
+
   return (
     <section aria-label="Editable shopping list" className="mb-10">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -200,8 +220,9 @@ export default function ShoppingListItems({
           <h2 className="text-xl font-semibold">Your shopping list</h2>
           {plan && (
             <p className="mt-1 text-sm text-slate-500">
-              {plan.name} · {plan.items.length}{" "}
-              {plan.items.length === 1 ? "item" : "items"}
+              {plan.name} · {plan.groupCount != null
+                ? `${plan.groupCount} ${plan.groupCount === 1 ? "product group" : "product groups"} · ${plan.items.length} saved options`
+                : `${plan.items.length} ${plan.items.length === 1 ? "item" : "items"}`}
             </p>
           )}
         </div>
@@ -238,7 +259,7 @@ export default function ShoppingListItems({
         />
       )}
       {plan && !saving && !error && <ShoppingListCostSummary plan={plan} />}
-      <ShoppingListProductGroups rows={plan?.items ?? []} renderItem={(row) => (
+      <ShoppingListProductGroups rows={plan?.items ?? []} disabled={saving || loading} choose={choose} renderItem={(row) => (
           <ShoppingListItemCard
             key={row.item.id}
             row={row}
