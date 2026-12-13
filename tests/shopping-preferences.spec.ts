@@ -93,6 +93,7 @@ test.beforeAll(async () => {
           compareOnlyPreferredShops: body.compareOnlyPreferredShops,
           includeDifferentPackSizes: body.includeDifferentPackSizes,
           includeDifferentBrands: body.includeDifferentBrands,
+          autoRefreshAiPrices: body.autoRefreshAiPrices,
           shops: body.shops,
           branches:
             body.branches === undefined
@@ -281,11 +282,11 @@ test("My Stores explains empty and unsupported-only selections", async ({
     .click();
   await expect(page.getByText(/My Stores saved/)).toBeVisible();
   expect(profiles.get(1)!.shops).toEqual([{ shopId: 3, isEnabled: true }]);
-  await expect(page.getByText(/Saved ALDI prices from your extension can still be compared/)).toBeVisible();
+  await expect(page.getByText(/Eligible saved ALDI observations can still be compared/)).toBeVisible();
   await page.getByRole("checkbox", { name: "ALDI", exact: true }).uncheck();
   await page.getByRole("checkbox", { name: "IGA", exact: true }).check();
   await expect(page.getByText(/Comparison prices are not available for these stores yet/)).toBeVisible();
-  await expect(page.getByText(/Saved ALDI prices from your extension can still be compared/)).toHaveCount(0);
+  await expect(page.getByText(/Eligible saved ALDI observations can still be compared/)).toHaveCount(0);
 });
 
 test("My Stores load and save failures can be retried without losing selections", async ({
@@ -499,15 +500,15 @@ test("package size preference persists independently of store selection and bran
   expect(profiles.get(1)!.includeDifferentPackSizes).toBe(true);
 });
 
-test("ALDI extension importing and saved price refresh are explained while automatic searches remain unavailable", async ({
+test("ALDI AI research and saved price refresh are explained without extension requirements", async ({
   page,
 }, info) => {
   await page.goto("/settings");
   const aldi = page.getByRole("checkbox", { name: "ALDI", exact: true });
   await expect(aldi).toHaveAccessibleDescription(
-    "Add ALDI products from an open product page using the extension. Use Refresh items to update saved prices through your extension. Automatic product searches are unavailable.",
+    "Comparison not available yet. You can save this preference for later.",
   );
-  await expect(page.getByText("Use Refresh items with the extension enabled to update saved ALDI prices. Prices may vary by store.")).toBeVisible();
+  await expect(page.getByText("Use AI research to investigate ALDI prices. Reported prices remain unverified and may vary by store.")).toBeVisible();
   await expect(page.getByText(/Automatic ALDI searches and price refreshes are unavailable/)).toHaveCount(0);
   await expect(page.getByText(/comparison prices will be unavailable/)).toHaveCount(0);
   const link = page.getByRole("link", {
@@ -670,4 +671,24 @@ test("saving existing supermarket options preserves saved branches", async ({
       exact: true,
     }),
   ).not.toBeChecked();
+});
+
+
+test("AI price refresh is opt-in, persists and can be turned off", async ({ page }) => {
+  await page.goto("/settings");
+  const option = page.getByRole("checkbox", { name: "Let my AI refresh old prices during shopping conversations" });
+  await expect(option).not.toBeChecked();
+  await option.focus();
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Save My Stores", exact: true }).click();
+  await expect(page.getByText(/My Stores saved\./)).toBeVisible();
+  expect(profiles.get(account)?.autoRefreshAiPrices).toBe(true);
+  await page.reload();
+  await expect(option).toBeChecked();
+  await option.uncheck();
+  await page.getByRole("button", { name: "Save My Stores", exact: true }).click();
+  await expect(page.getByText(/My Stores saved\./)).toBeVisible();
+  await expect(option).not.toBeChecked();
+  await page.reload();
+  await expect(option).not.toBeChecked();
 });

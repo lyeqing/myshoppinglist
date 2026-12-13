@@ -97,6 +97,21 @@ export default function ShoppingPreferences() {
                 }}
                 className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"
               >
+                <fieldset disabled={disabled || state.conflict} className="mb-6 rounded-xl border border-slate-200 p-4">
+                  <legend className="px-1 font-semibold">AI price updates</legend>
+                  <label className="flex min-h-11 cursor-pointer items-start gap-3">
+                    <input type="checkbox" className="mt-1 size-5 shrink-0 accent-primary-600"
+                      checked={draft.autoRefreshAiPrices ?? false}
+                      onChange={(e) => state.setAutoRefreshAiPrices(e.target.checked)}
+                      aria-describedby="ai-price-refresh-help" />
+                    <span>Let my AI refresh old prices during shopping conversations</span>
+                  </label>
+                  <p id="ai-price-refresh-help" className="mt-2 text-sm leading-6 text-slate-600">
+                    When you use a connected AI app, it may research and save updated prices for products already on your list.
+                    Browsing and permission requirements depend on your AI app. This does not run in the background or change your quantities or chosen products.
+                    Turn this off to ask before future updates. You can still request a price update at any time.
+                  </p>
+                </fieldset>
                 <fieldset
                   disabled={disabled || state.conflict}
                   className="space-y-3 disabled:opacity-60"

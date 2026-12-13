@@ -74,9 +74,10 @@ async function forward(
   const productPreferenceWrite = request.method === "PUT" && /^account\/products\/[1-9]\d{0,18}\/preferences$/.test(route);
   const savedProductAdd = request.method === "POST" && /^shopping-lists\/[1-9]\d{0,18}\/products\/[1-9]\d{0,18}$/.test(route);
   const substitution = request.method === "PUT" && /^shopping-lists\/[1-9]\d{0,18}\/items\/[1-9]\d{0,18}\/substitutions\/[1-9]\d{0,18}$/.test(route);
+  const groupChoice = request.method === "PUT" && /^shopping-lists\/[1-9]\d{0,18}\/items\/[1-9]\d{0,18}\/group-choice$/.test(route);
   const allowed =
     profile || social || research || websitePriceVerification || credentials || billing || currentList || extensionDevices || operations || feedback || screenshot || analytics || oauth || connections ||
-    substitution ||
+    substitution || groupChoice ||
     productLibrary || productPreferences || productPreferenceWrite || savedProductAdd ||
     branchWrite ||
     branchSearch ||
@@ -268,7 +269,7 @@ async function forward(
           alternativeReview ||
           branchWrite ||
           discovery ||
-          substitution ||
+          substitution || groupChoice ||
           edit ||
           remove ||
           route.endsWith("/products/url")) &&

@@ -197,7 +197,7 @@ export interface ResearchPriceReport {
   unitPrice: number | null; unitBasis: string | null;
 }
 export interface PlanningItem {
-  researchGroup?: { id: string; query: string } | null;
+  researchGroup?: { id: string; query: string; isChosen?: boolean; revision?: string | null } | null;
   researchReports?: ResearchPriceReport[] | null;
   personalComparison?: PersonalComparison | null;
   packAlternatives?: PackAlternative[] | null;
@@ -225,6 +225,7 @@ export interface PlanningBasket {
   substitutionCount?: number;
 }
 export interface ShoppingPreferences {
+  autoRefreshAiPrices?: boolean;
   accountId: number;
   compareOnlyPreferredShops: boolean;
   includeDifferentPackSizes: boolean;
@@ -250,6 +251,8 @@ export interface ComparisonStoreContext {
   branches?: ComparisonBranchContext[] | null;
 }
 export interface ShoppingListPlan {
+  selected?: PlanningBasket | null;
+  groupCount?: number | null;
   storeContext?: ComparisonStoreContext | null;
   id: number;
   name: string;
@@ -288,6 +291,7 @@ export interface InStoreItem {
   prices: InStorePrice[];
 }
 export interface InStoreDetail {
+  pendingGroupChoiceCount?: number;
   storeContext?: ComparisonStoreContext | null;
   id: number;
   name: string;

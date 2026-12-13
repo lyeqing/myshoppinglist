@@ -641,3 +641,32 @@ test("alternative brands stay separate in store with keyboard access and honest 
     .click();
   await expect(page).toHaveURL(/\/settings$/);
 });
+
+
+test("groups without a store choice are visible and cannot be marked purchased", async ({ page }) => {
+  await page.route("**/api/shopping-lists**", async route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith("/in-store")
+    ? { id: 1, name: "Pending choices", items: [], retailers: [], remainingCount: 0, baskets: [], splitSubtotal: 0, splitPricedCount: 0, comparableCount: 0, comparableSplitSubtotal: 0, pendingGroupChoiceCount: 2 }
+    : [{ id: 1, name: "Pending choices", remainingCount: 0, retailers: [] }] }));
+  await page.goto("/in-store"); await page.getByRole("button", { name: /Pending choices/ }).click();
+  await expect(page.getByText("2 product groups need a store choice before shopping.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Choose your store options" })).toHaveAttribute("href", "/?listId=1");
+  await expect(page.getByRole("checkbox", { name: /^Purchased / })).toHaveCount(0);
+});
+
+
+test("AI prices in store retain their ALDI source and report date", async ({ page }) => {
+  const item = row(91, "AI spaghetti", .89, null);
+  const source = "https://www.aldi.com.au/product/cucina-spaghetti-000000000000656172";
+  item.prices = [{ shopId: 3, shopName: "ALDI", price: .89, status: "AI price", checkedDate: "2026-12-13T00:00:00Z",
+    observation: { sourceType: "AiResearch", priceScope: "Unknown", sourceUrl: source } }];
+  await page.route("**/api/shopping-lists**", async route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith("/in-store")
+    ? { id: 1, name: "AI shop", items: [item], retailers: [{ id: 3, name: "ALDI" }], remainingCount: 1,
+      baskets: [{ shopId: 3, shopName: "ALDI", subtotal: 1.78, pricedCount: 1, comparableSubtotal: 0, savingsBySplitting: 0 }], splitSubtotal: 1.78, splitPricedCount: 1, comparableCount: 0, comparableSplitSubtotal: 0 }
+    : [{ id: 1, name: "AI shop", remainingCount: 1, retailers: [{ id: 3, name: "ALDI" }] }] }));
+  await page.goto("/in-store"); await page.getByRole("button", { name: /AI shop/ }).click();
+  const card = page.locator("article").filter({ hasText: "AI spaghetti" });
+  await expect(card).toContainText("$1.78");
+  await expect(card).toContainText("Source: AI-found price");
+  await expect(card).toContainText("AI report timestamp:");
+  await expect(card.getByRole("link", { name: "View price source at ALDI (opens in a new tab)", exact: true })).toHaveAttribute("href", source);
+});

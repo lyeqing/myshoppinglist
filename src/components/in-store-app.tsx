@@ -251,6 +251,10 @@ export default function InStoreApp() {
             Saving purchase…
           </p>
         )}
+        {!!detail?.pendingGroupChoiceCount && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-4 text-amber-900">
+          {detail.pendingGroupChoiceCount} product {detail.pendingGroupChoiceCount === 1 ? "group needs" : "groups need"} a store choice before shopping. {" "}
+          <Link href={`/?listId=${detail.id}`} className="font-semibold underline">Choose your store options</Link>
+        </p>}
         {!state.selectedList && !state.unauthorized && (
           <section aria-label="Your lists">
             <h2 className="mb-4 text-xl font-semibold">Your lists</h2>
@@ -662,7 +666,7 @@ export default function InStoreApp() {
                               </span>
                             )}
                             <span className="block opacity-70">
-                              {priceAge(
+                              {p.observation?.sourceType === "AiResearch" ? `AI report timestamp: ${p.checkedDate ? new Date(p.checkedDate).toLocaleString("en-AU") : "Unknown"}` : priceAge(
                                 p.checkedDate,
                                 p.status === "Fresh" && p.price !== null,
                                 now,

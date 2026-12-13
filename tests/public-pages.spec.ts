@@ -96,7 +96,7 @@ test("terms are available without sign-in and linked from the footer", async ({ 
   const main = page.getByRole("main");
   await expect(main).toContainText("Louis Liu as an individual");
   await expect(main.getByRole("link", { name: "support@myshoppinglist.win", exact: true }).first()).toHaveAttribute("href", "mailto:support@myshoppinglist.win");
-  await expect(main).toContainText("AI-reported prices are unverified and excluded from definitive basket totals");
+  await expect(main).toContainText("Saved AI prices are included in shopping calculations");
   await expect(main).toContainText("Australian Consumer Law");
   await expect(main.getByRole("link", { name: "Privacy Policy", exact: true })).toHaveAttribute("href", "/privacy");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -21,7 +21,7 @@ function Basket({
       className={`min-w-0 rounded-xl border p-4 ${incomplete ? "border-red-200 bg-red-50" : lowest ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}
     >
       <h3 className="text-sm font-semibold">
-        {lowest ? incomplete ? "Known prices across stores" : basket.name : `Only ${basket.name}`}
+        {lowest ? basket.name === "Your shopping total" ? basket.name : incomplete ? "Known prices across stores" : basket.name : `Only ${basket.name}`}
       </h3>
       <p
         className={`mt-2 text-2xl font-bold ${incomplete ? "text-red-900" : lowest ? "text-emerald-800" : "text-slate-900"}`}
@@ -69,23 +69,23 @@ export default function ShoppingListCostSummary({
   if (!plan.items.length) return null;
   return (
     <section aria-label="Shopping cost summary" className="mb-5">
+      {plan.selected && <div className="mb-3"><Basket basket={plan.selected} count={plan.groupCount ?? plan.items.length} lowest /></div>}
       <div className="grid gap-3 lg:grid-cols-3">
-        <Basket basket={plan.lowest} count={plan.items.length} lowest />
+        {!plan.selected && <Basket basket={plan.lowest} count={plan.groupCount ?? plan.items.length} lowest />}
         {plan.retailers.map((basket) => (
           <Basket
             key={basket.shopId}
             basket={basket}
-            count={plan.items.length}
+            count={plan.groupCount ?? plan.items.length}
             lowest={false}
           />
         ))}
       </div>
       <p className="mt-3 text-xs leading-5 text-slate-500">
         Missing prices are unknown, never zero. Partial subtotals cannot establish the cheapest complete basket.{" "}
-        Estimated from current observed prices, including alternatives you explicitly choose. Different brands and package sizes can change what you buy. Lowest
-        total may require visiting more than one shop. Your store’s prices and
-        availability may differ. Totals use requested package counts and eligible multibuy offers. Stale
-        prices and unverified conditional prices are excluded from totals.
+        Includes saved AI prices and your chosen store option for each product group.
+        Store baskets use one option per group and the chosen package quantity; brands and pack sizes can differ.
+        Sources, report dates and locations are shown on each product. Your store’s prices and availability may differ.
       </p>
     </section>
   );

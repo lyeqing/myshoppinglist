@@ -15,7 +15,7 @@ export default function PackDiscoveryControls({ accountId, itemId }: Props) {
     <p className="mb-4 rounded-xl bg-primary-50 p-4 text-sm text-slate-700">
       Explore products, sizes or brands with{" "}
       <Link href="/research" className="font-semibold text-primary-700 underline">AI research</Link>.
-      {" "}Review suggestions before adding a product. AI-reported prices remain unverified and excluded from totals.
+      {" "}Review suggestions before adding a product. Saved AI prices count toward totals when you choose a store option for the group.
     </p>
   );
 }

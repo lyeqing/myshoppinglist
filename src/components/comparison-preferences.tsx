@@ -125,7 +125,7 @@ function Controls({
             your account and do not change your list or basket totals.
             Comparisons use eligible saved observations. To explore another size or brand,
             use <Link href="/research" className="font-semibold text-primary-700 underline">AI research</Link> and review the suggestions.
-            {" "}AI-reported prices remain unverified and excluded from totals.
+            {" "}Saved AI prices count toward totals when you choose a store option for the group.
             {" "}Changing these options does not start research.
           </p>
           {state.loading && <p role="status">Loading comparison options…</p>}
