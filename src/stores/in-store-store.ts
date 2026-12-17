@@ -5,6 +5,7 @@ import type {
   InStoreItem,
   InStoreList,
   ListItem,
+  PlanningItem,
   Session,
 } from "@/lib/api-types";
 
@@ -43,6 +44,7 @@ export function createInStoreStore() {
     load: (listId?: number | null) => Promise<void>;
     selectShop: (id: number | null) => void;
     togglePurchasedVisibility: () => void;
+    choose: (row: PlanningItem, shopId: number) => Promise<void>;
     purchase: (row: InStoreItem) => Promise<void>;
     dispose: () => void;
   }>((set, get) => ({
@@ -125,7 +127,7 @@ export function createInStoreStore() {
         error: "",
         ...(listId !== get().selectedList ? { notice: "" } : {}),
         selectedList: listId,
-        ...(listId !== get().selectedList ? { detail: null } : {}),
+        ...(listId !== get().selectedList ? { detail: null, showPurchased: false } : {}),
       });
       try {
         const session = await api<Session>("/auth/me", {
@@ -189,11 +191,39 @@ export function createInStoreStore() {
         if (version === generation) set({ loading: false });
       }
     },
+    choose: async (row, shopId) => {
+      const { session, selectedList, saving, loading, authBusy } = get();
+      const group = row.researchGroup;
+      if (!group?.revision || !session || !selectedList || saving || loading || authBusy ||
+          row.item.shoppingListId !== selectedList) return;
+      const version = generation;
+      set({ saving: true, error: "", notice: "" });
+      try {
+        await api(`/shopping-lists/${selectedList}/items/${row.item.id}/group-choice`, {
+          method: "PUT", signal: controller?.signal,
+          body: JSON.stringify({ expectedAccountId: session.account.id, groupId: group.id,
+            expectedRevision: group.revision, shopId }),
+        });
+        if (version !== generation) return;
+        set({ saving: false, notice: "Store option saved." });
+        await get().load(selectedList);
+      } catch (error) {
+        if (version !== generation) return;
+        set({ saving: false });
+        if (error instanceof ApiError && [401, 409].includes(error.status)) {
+          await get().load(selectedList);
+          if (get().session?.account.id === session.account.id && !get().error)
+            set({ error: "Your list changed. Review the latest choices and try again." });
+          return;
+        }
+        set({ error: error instanceof Error ? error.message : "Could not save your store choice." });
+      }
+    },
     purchase: async (row) => {
       if (get().saving || get().loading || get().authBusy) return;
       const version = generation;
       const item = row.item;
-      set({ saving: true, error: "" });
+      set({ saving: true, error: "", notice: "" });
       try {
         const saved = await api<ListItem>(
           `/shopping-lists/${item.shoppingListId}/items/${item.id}`,

@@ -131,6 +131,7 @@ async function fixture(page: Page) {
       return send({
         account: { id: 1, displayName: "Alex", isTrial: false, isPaid: false },
         shoppingListId: 1,
+        sessionExpiresDate: "2099-01-01T00:00:00Z",
       });
     if (path.endsWith("/manage"))
       return send({
@@ -205,6 +206,7 @@ async function open(page: Page, view: string) {
   if (view === "in-store")
     await page.getByRole("button", { name: /Weekly/ }).click();
   await expect(page.getByRole("article")).toBeVisible();
+  if (view === "in-store") await page.getByRole("article").locator("summary").first().click();
 }
 const sizes = (page: Page) =>
   page.getByRole("region", { name: "Other package sizes", exact: true });

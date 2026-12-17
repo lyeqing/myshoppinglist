@@ -400,7 +400,7 @@ for (const trial of [false, true]) {
       .check();
     await saveStores(page);
     await page.getByRole("link", { name: "My lists", exact: true }).click();
-    const card = page.getByRole("article");
+    const card = page.getByRole("article").filter({ hasText: item.product.name });
     await expect(card).toBeVisible();
     await expect(sizes(page)).toHaveCount(0);
     await expect(brands(page)).toHaveCount(0);
@@ -482,7 +482,7 @@ for (const trial of [false, true]) {
     await expect(card.getByRole("button", { name: "Refresh price", exact: true })).toHaveCount(0);
     state.old = true;
     await page
-      .getByRole("button", { name: "Refresh items", exact: true })
+      .getByRole("button", { name: "Reload list", exact: true })
       .click();
     await expect(
       card.getByText("Price observed 16 Oct 2026", { exact: true }).first()
@@ -498,6 +498,8 @@ for (const trial of [false, true]) {
       .getByRole("link", { name: "Shop in store", exact: true })
       .click();
     await page.getByRole("button", { name: /Weekly/ }).click();
+    await card.locator("summary").first().click();
+    await page.getByText("Compare stores", { exact: true }).click();
     await expect(sizes(page)).toBeVisible();
     await expect(brands(page)).toHaveCount(0);
     await expect(
@@ -541,7 +543,7 @@ for (const trial of [false, true]) {
     await page.getByRole("checkbox", { name: "ALDI", exact: true }).check();
     await expect(
       page.getByText(
-        "Use Refresh items with the extension enabled to update saved ALDI prices. Prices may vary by store."
+        "Use AI research to investigate ALDI prices. Reported prices remain unverified and may vary by store."
       )
     ).toBeVisible();
     await saveStores(page);

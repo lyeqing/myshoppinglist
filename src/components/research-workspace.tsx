@@ -6,7 +6,7 @@ import AppHeader from "./app-header";
 import WebsitePriceVerification from "./website-price-verification";
 import type { WebsiteVerification } from "@/lib/website-price-verification";
 import { api, ApiError } from "@/lib/api-client";
-import type { Session } from "@/lib/api-types";
+import type { Session, InStoreDetail, ListItem } from "@/lib/api-types";
 
 type Job = { id: string; query: string; status: string; openIssues: number };
 type Candidate = {
@@ -66,6 +66,7 @@ type Task = {
 type Instructions = { version: string; rules: string[] };
 type Receipt = {
   status: string;
+  priceOutcome?: { status: string; selected?: boolean };
   researchJobId?: string;
   itemId?: string;
   replayed?: boolean;
@@ -93,6 +94,9 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
   const [listWarning, setListWarning] = useState("");
   const [query, setQuery] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [targetItem, setTargetItem] = useState<ListItem | null>(null);
+  const [mode, setMode] = useState<"repair" | "refresh" | null>(null);
+  const [repaired, setRepaired] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [review, setReview] = useState<Review | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
@@ -121,6 +125,9 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
       controller.abort();
       pending.current?.abort();
       retryIds.current.clear();
+      setTargetItem(null);
+      setMode(null);
+      setRepaired(false);
       setSession(null);
       setLists([]);
       setListId("");
@@ -184,6 +191,38 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
         const target = requestedListId === undefined
           ? management.lists.find((l) => l.id === current.currentShoppingListId)
           : management.lists.find((l) => String(l.id) === requestedListId);
+        const params = new URLSearchParams(window.location.search);
+        const repairId = params.get("repairItem");
+        const refreshId = params.get("refreshItem");
+        setTargetItem(null);
+        setRepaired(false);
+        setMode(null);
+        if (repairId !== null || refreshId !== null) {
+          const action = repairId !== null ? "repair" : "refresh";
+          setMode(action);
+          setListId("");
+          if (!target || !requestedListId) {
+            setListWarning("This list is unavailable. Return to the checklist and choose an active item.");
+            return;
+          }
+          const detail = await api<InStoreDetail>(`/shopping-lists/${target.id}/in-store`, { signal: controller.signal });
+          if (epoch.current !== generation) return;
+          const row = detail.items.find(r => String(r.item.id) === (repairId ?? refreshId));
+          if (!row || row.item.isPurchased || row.item.isHidden || (action === "repair" && !row.canRepairPrice)) {
+            setListWarning("This item is no longer available for this action. Check its latest price on the list.");
+            return;
+          }
+          setTargetItem(row.item);
+          setQuery(row.item.product.name);
+          setQuantity(row.item.quantity);
+          if (action === "refresh") {
+            const due = await api<Task[]>(`/research/refresh/${target.id}?pageSize=50`, {
+              signal: controller.signal, headers: { "X-MyShoppingList-Account": String(current.account.id) },
+            });
+            if (epoch.current !== generation) return;
+            setTasks(due.filter(t => String(t.productId) === String(row.item.product.id)));
+          }
+        }
         setListId(target ? String(target.id) : "");
         setListWarning(requestedListId !== undefined && !target
           ? "That shopping list is unavailable for this account. Choose a list before saving."
@@ -358,6 +397,12 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                   first.
                 </p>
               )}
+              {mode && <div className="my-3 rounded-xl bg-slate-50 p-4">
+                {targetItem && <p className="wrap-anywhere font-semibold">{targetItem.product.name} · Qty {targetItem.quantity}</p>}
+                {mode === "repair" && !repaired && <p>Choose a priced result with the same product name and pack. Your quantity and notes will stay on this line.</p>}
+                {mode === "refresh" && <p>Use a connected AI app with the prepared refresh request below. Review the exact product before approving a refresh.</p>}
+                <Link className="inline-block py-2 underline" href={listId ? `/in-store?listId=${listId}` : "/in-store"}>Back to checklist</Link>
+              </div>}
               {listWarning && <p role="alert" className="mt-3 text-amber-900">{listWarning}</p>}
               {!listId && lists.length > 0 && <p className="mt-3 text-slate-600">Choose the shopping list you want to use before saving products.</p>}
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -366,7 +411,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                   <select
                     className={field}
                     value={listId}
-                    disabled={busy}
+                    disabled={busy || !!mode}
                     onChange={(e) => {
                       setListId(e.target.value);
                       setListWarning("");
@@ -390,7 +435,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                     min={1}
                     max={10000}
                     value={quantity}
-                    disabled={busy}
+                    disabled={busy || !!mode}
                     onChange={(e) => {
                       setQuantity(Number(e.target.value));
                       setPrepared("");
@@ -405,7 +450,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                   maxLength={500}
                   rows={3}
                   value={query}
-                  disabled={busy}
+                  disabled={busy || !!mode}
                   onChange={(e) => {
                     setQuery(e.target.value);
                     setPrepared("");
@@ -416,6 +461,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
               <div className="mt-4 flex flex-wrap gap-3">
                 <button
                   className={button}
+                  hidden={mode === "refresh" || repaired}
                   disabled={
                     busy ||
                     !listId ||
@@ -428,7 +474,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                 >
                   Prepare AI request
                 </button>
-                <button
+                <button hidden={!!mode}
                   className={secondary}
                   disabled={
                     busy ||
@@ -455,7 +501,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                 >
                   Add item without a price
                 </button>
-                <button
+                <button hidden={!!mode}
                   className={secondary}
                   disabled={busy || !listId}
                   onClick={() =>
@@ -543,8 +589,9 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                       <button
                         className={secondary + " mt-3"}
                         onClick={() => {
-                          setPrepared(
-                            `Keep my MyShoppingList connection read-only. Research these selected product URLs using your available browsing and return structured research JSON for website import, workflowVersion "${instructions?.version ?? "2026-11-14.1"}". Do not submit evidence or change data through MCP. Report missing prices and inaccessible retailers; retain the actual source, date and location for every price; saved AI prices contribute to shopping totals.\n${tasks.map((t) => `${t.name} — ${t.retailer}: ${t.url}`).join("\n")}`,
+                          setPrepared(mode === "refresh" && targetItem
+                            ? `Please check the saved price for only item ${targetItem.id} (product ${targetItem.product.id}) on list ${listId}. Use get_price_refresh_tasks and match the exact product and location. Show me the evidence and ask me before applying refresh_saved_prices. Do not add or replace products.`
+                            : `Keep my MyShoppingList connection read-only. Research these selected product URLs using your available browsing and return structured research JSON for website import, workflowVersion "${instructions?.version ?? "2026-11-14.1"}". Do not submit evidence or change data through MCP. Report missing prices and inaccessible retailers; retain the actual source, date and location for every price; saved AI prices contribute to shopping totals.\n${tasks.map((t) => `${t.name} — ${t.retailer}: ${t.url}`).join("\n")}`,
                           );
                         }}
                       >
@@ -679,7 +726,7 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                   Review: {review.query}
                 </h2>
                 <p className="rounded-xl bg-amber-50 p-4 text-amber-900">
-                  AI-found prices are included in shopping calculations after you add a product.
+                  AI prices are estimates. A chosen store option can contribute to your estimated subtotal.
                   Choose one store option per group for your shopping total.
                   Sources, report dates and locations stay visible; missing prices remain unknown.
                 </p>
@@ -745,10 +792,19 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                             {c.report.evidence}
                           </p>
                         </details>
+                        {mode === "repair" && <p className="mt-3 text-sm">
+                          {repaired ? <Link className="underline" href={`/in-store?listId=${listId}`}>Return to updated list</Link>
+                            : c.report.price == null || ["alternative", "different_package"].includes(c.report.match)
+                              ? "A price for the same product and pack is required."
+                              : `Save this estimate on ${targetItem?.product.name ?? "the existing item"}?`}
+                        </p>}
                         <button
+                          hidden={mode === "refresh"}
                           className={button + " mt-4"}
                           disabled={
-                            busy ||
+                            busy || repaired || mode === "refresh" ||
+                            (mode === "repair" && (!targetItem || c.report.price == null ||
+                              ["alternative", "different_package"].includes(c.report.match))) ||
                             !listId ||
                             !Number.isInteger(quantity) ||
                             quantity < 1 ||
@@ -758,8 +814,12 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                             void run(async (signal) => {
                               const request = {
                                 requestId: id(
-                                  `select:${c.id}:${listId}:${quantity}`,
+                                  `select:${c.id}:${listId}:${quantity}:${targetItem?.id}:${targetItem?.updatedDate}`,
                                 ),
+                                ...(mode === "repair" && targetItem ? {
+                                  existingItemId: targetItem.id,
+                                  expectedUpdatedAt: targetItem.updatedDate,
+                                } : {}),
                                 candidateId: c.id,
                                 listId: Number(listId),
                                 quantity,
@@ -774,6 +834,13 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                                 },
                               );
                               if (signal.aborted) return;
+                              if (mode === "repair") {
+                                setRepaired(true);
+                                setNotice(result.status === "repaired" && result.priceOutcome?.status === "ai_report_saved"
+                                  ? "AI estimate saved. Your quantity and notes were kept."
+                                  : "The server did not confirm a repair. Check the list before trying again.");
+                                return;
+                              }
                               await loadReview(review.id, signal);
                               if (!signal.aborted)
                                 setNotice(
@@ -781,12 +848,16 @@ export default function ResearchWorkspace({ requestedListId }: { requestedListId
                                     ? "This selection was already saved. Your list was kept unchanged."
                                     : result.status === "already_on_list"
                                       ? "This product is already on your list. Its quantity and notes were kept."
-                                      : "Your product was added. Its saved AI price is available for shopping calculations.",
+                                      : result.priceOutcome?.status === "ai_report_saved"
+                                        ? result.priceOutcome.selected
+                                          ? "Your selected product was added with an AI estimate."
+                                          : "Your product was added as an option. Choose it to use its estimate."
+                                        : "Product added. No new price confirmed.",
                                 );
                             })
                           }
                         >
-                          Choose and add to list
+                          {mode === "repair" ? "Save price for this exact item" : "Choose and add to list"}
                         </button>
                         {session && listId && c.selectedProductId && (
                           <WebsitePriceVerification key={`${session.account.id}:${listId}:${c.id}:${c.selectedProductId}`}

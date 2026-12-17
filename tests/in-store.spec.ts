@@ -264,7 +264,9 @@ test("shop selection, basket coverage, purchase and undo work without reloading"
     "Equal product",
     "Other cheaper",
   ]);
-  await expect(page.getByText("Subtotal · 3 of 4 items priced")).toBeVisible();
+  await expect(page.getByLabel("Shopping summary")).toContainText("4 of 4 priced");
+  await page.locator("article").filter({ hasText: "Best at Coles" }).locator("summary").click();
+  await page.getByText("Compare stores", { exact: true }).click();
   await page.getByRole("button", { name: "Add Best at Coles to Favorites", exact: true }).click();
   await expect(page.getByRole("button", { name: "Remove Best at Coles from Favorites" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Add Best at Coles to Essentials", exact: true }).click();
@@ -273,8 +275,8 @@ test("shop selection, basket coverage, purchase and undo work without reloading"
     page.getByText("Incomplete basket — 3 of 4 items priced"),
   ).toBeVisible();
   await expect(
-    page.getByText("Only Woolworths", { exact: true }).locator(".."),
-  ).toHaveClass(/bg-red-50/);
+    page.getByText("Only Woolworths", { exact: true }).locator("../.."),
+  ).toContainText("Incomplete basket");
   await page.getByRole("checkbox", { name: "Purchased Best at Coles" }).click();
   await expect(page.locator("article h4")).toHaveCount(3);
   await page.getByRole("button", { name: "Show purchased" }).click();
@@ -378,6 +380,7 @@ test("saved ALDI observations can be selected in store with quantity totals and 
   await expect(card).toContainText("Chrome extension");
   await expect(card).toContainText("Coverage unknown — estimate");
   await expect(card).not.toContainText("Product settings are unavailable");
+  await page.getByText("Compare stores", { exact: true }).click();
   await expect(
     page.getByText("Incomplete basket — 1 of 2 items priced"),
   ).toBeVisible();
@@ -497,7 +500,7 @@ test("selected retailer leads pricing and missing products are distinct from mis
   await page.getByLabel("Where are you shopping?").selectOption("2");
   await page.getByRole("button", { name: /Weekly shop/ }).click();
   const card = page.locator("article").filter({ hasText: "Compare product" });
-  await expect(card.locator("p.text-2xl")).toContainText("$5.00");
+  await expect(card.locator("strong").first()).toHaveText("$10.00");
   await expect(card).toContainText(
     "Best price at Coles: $4.00 for your quantity. Save $6.00 on your quantity.",
   );
@@ -509,7 +512,10 @@ test("selected retailer leads pricing and missing products are distinct from mis
   ]);
   await expect(
     page.locator("article").filter({ hasText: "Missing product" }),
-  ).toHaveClass(/bg-red-50/);
+  ).toContainText("No store price");
+  for (const name of ["Missing product", "Out of stock product", "Stale product"]) {
+    await page.locator("article").filter({ hasText: name }).locator("summary").click();
+  }
   await expect(
     page.locator("article").filter({ hasText: "Missing product" }).getByText("Price unavailable at Woolworths", { exact: true }),
   ).toBeVisible();
@@ -523,7 +529,7 @@ test("selected retailer leads pricing and missing products are distinct from mis
     page.locator("article").filter({ hasText: "Stale product" }).getByText("Price unavailable at Woolworths", { exact: true }),
   ).toBeVisible();
   await page.getByLabel("Where are you shopping?").selectOption("1");
-  await expect(card.locator("p.text-2xl")).toContainText("$2.00");
+  await expect(card.locator("strong").first()).toHaveText("$4.00");
 });
 
 test("alternative brands stay separate in store with keyboard access and honest stale pricing", async ({
@@ -596,6 +602,7 @@ test("alternative brands stay separate in store with keyboard access and honest 
   );
   await page.goto("/in-store");
   await page.getByRole("button", { name: /Brand comparison shop/ }).click();
+  await page.locator("article summary").first().click();
   const section = page.getByRole("region", {
     name: "Alternative brands",
     exact: true,
@@ -629,6 +636,7 @@ test("alternative brands stay separate in store with keyboard access and honest 
   product.brandAlternatives[0].offer.checkedDate = "2026-01-01T00:00:00Z";
   await page.reload();
   await page.getByRole("button", { name: /Brand comparison shop/ }).click();
+  await page.locator("article summary").first().click();
   await expect(section).toContainText("Stale price");
   await expect(section.getByText(/35% less/)).toHaveCount(0);
   await expect(section).toContainText(
@@ -666,7 +674,48 @@ test("AI prices in store retain their ALDI source and report date", async ({ pag
   await page.goto("/in-store"); await page.getByRole("button", { name: /AI shop/ }).click();
   const card = page.locator("article").filter({ hasText: "AI spaghetti" });
   await expect(card).toContainText("$1.78");
+  await expect(card.getByText("AI estimate", { exact: true })).toBeVisible();
+  await card.locator("summary").click();
   await expect(card).toContainText("Source: AI-found price");
   await expect(card).toContainText("AI report timestamp:");
   await expect(card.getByRole("link", { name: "View price source at ALDI (opens in a new tab)", exact: true })).toHaveAttribute("href", source);
+});
+
+test("unpriced checklist and inline store selection keep prices and counts honest", async ({ page }) => {
+  const item = { ...row(5, "Olive oil 1L", null, null), prices: [], canRepairPrice: true };
+  const option = row(7, "Compostable liners 22 pack", 6.5, null);
+  option.prices = option.prices.slice(0, 1);
+  let chosen = false;
+  await page.route("**/api/shopping-lists**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/group-choice")) {
+      expect(route.request().postDataJSON()).toEqual({ expectedAccountId: 1, groupId: "bags", expectedRevision: "v1", shopId: 1 });
+      chosen = true;
+      return route.fulfill({ json: {} });
+    }
+    return route.fulfill({ json: path.endsWith("/in-store") ? {
+      id: 1, name: "Weekly", retailers: shops, remainingCount: chosen ? 2 : 1, items: chosen ? [item, option] : [item],
+      pendingOptions: chosen ? [] : [{ ...option, researchGroup: { id: "bags", query: "Bin liners", revision: "v1" } }],
+      pendingGroupChoiceCount: chosen ? 0 : 1, baskets: [{ shopId: 2, shopName: "Woolworths", pricedCount: 0, subtotal: 0 }],
+      splitSubtotal: chosen ? 13 : 0, splitPricedCount: chosen ? 1 : 0, comparableCount: 0, comparableSplitSubtotal: 0,
+    } : [{ id: 1, name: "Weekly", retailers: shops, remainingCount: 1 }] });
+  });
+  await page.goto("/in-store?listId=1");
+  await expect(page.getByLabel("Shopping summary")).toContainText("No prices available");
+  await expect(page.getByRole("link", {name:"Find price"})).toHaveAttribute("href", "/research?listId=1&repairItem=5");
+  await page.getByText("Compare stores", { exact: true }).click();
+  await expect(page.getByLabel("Basket estimates")).not.toContainText("$0.00");
+  await page.getByText("Compare stores", { exact: true }).click();
+  for (const width of [320,390,430,768,1280,1440]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(page.getByRole("checkbox", { name: "Purchased Olive oil 1L" })).toBeInViewport();
+    await expect(page.getByLabel("Shopping summary")).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByText("1 item needs a store choice").click();
+  await page.getByText("Compostable liners 22 pack").click();
+  await page.getByRole("button", {name:"Buy this option at Coles"}).press("Enter");
+  await expect(page.getByLabel("Shopping summary")).toContainText("$13.00");
+  await expect(page.getByLabel("Shopping summary")).toContainText("1 of 2 priced");
+  await expect(page.getByRole("checkbox", {name:/Purchased /})).toHaveCount(2);
 });

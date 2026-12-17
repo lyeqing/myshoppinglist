@@ -74,7 +74,7 @@ test("registration, login and research import work through the UI with the real 
   await page.getByRole("button", { name: "Import for review", exact: true }).click();
   await expect(page.locator("main").getByRole("status")).toContainText("Research imported.");
   await expect(page.getByRole("heading", { name: "Kleenex UI fixture 12 rolls", exact: true })).toBeVisible();
-  await expect(page.getByText("$10.00 reported, unverified", { exact: true })).toBeVisible();
+  await expect(page.getByText("$10.00 AI-found price", { exact: true })).toBeVisible();
   const itemsUrl = `/api/shopping-lists/${session.shoppingListId}/items`;
   const beforeSelection = await context.request.get(itemsUrl);
   expect(beforeSelection.ok()).toBe(true);
@@ -92,8 +92,8 @@ test("registration, login and research import work through the UI with the real 
   const plan = await context.request.get(`/api/shopping-lists/${session.shoppingListId}/plan`);
   expect(plan.ok()).toBe(true);
   const totals = await plan.json();
-  expect(totals.lowest.pricedCount).toBe(0);
-  expect(totals.lowest.subtotal).toBe(0);
+  expect(totals.lowest.pricedCount).toBe(1);
+  expect(totals.lowest.subtotal).toBe(30);
   await page.goto("/");
   const requestGroup = page.getByRole("region", { name: `Shopping request: ${response.query}`, exact: true });
   await requestGroup.locator("summary").first().click();
@@ -101,14 +101,14 @@ test("registration, login and research import work through the UI with the real 
   await expect(card).toContainText("Kleenex UI fixture 12 rolls");
   await expect(card.getByLabel("Item quantity", { exact: true })).toHaveText("3");
   await expect(card.getByRole("region", { name: "AI-reported prices", exact: true })).toContainText("$10.00 reported per package");
-  await expect(card).toContainText("Unverified AI report · Excluded from totals");
+  await expect(card).toContainText("AI-found price · Chosen for your shopping total");
   await expect(card.getByRole("link", { name: "Review coles source" })).toHaveAttribute("href", response.candidates[0].url);
 
   await page.reload();
   await requestGroup.locator("summary").first().click();
   await expect(card.getByLabel("Item quantity", { exact: true })).toHaveText("3");
   const list = page.getByRole("region", { name: "Editable shopping list" });
-  await expect(list.getByRole("link", { name: "AI research", exact: true })).toHaveAttribute("href", "/research");
+  await expect(list.getByRole("link", { name: "Research products", exact: true })).toHaveAttribute("href", `/research?listId=${session.shoppingListId}`);
   await expect(page.locator('a[href="/extension"]')).toHaveCount(0);
   await list.getByText("Comparison options", { exact: true }).click();
   const comparisons = list.getByRole("region", { name: "Comparison options", exact: true });
@@ -200,7 +200,7 @@ test("real website gateway, research review, customer selection and quantity wor
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("$10.00 reported, unverified", { exact: true }),
+    page.getByText("$10.00 AI-found price", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Synthetic blocked retailer outcome.", { exact: false }),
@@ -237,7 +237,7 @@ test("real website gateway, research review, customer selection and quantity wor
     page.getByRole("heading", { name: "Prices needing research", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Kleenex tissue fixture 12 rolls · coles · missing price"),
+    page.getByText(/No eligible refresh targets were found/),
   ).toBeVisible();
   const issue = page
     .getByRole("article")
@@ -406,3 +406,37 @@ for (const adminPath of ["/admin", "/superadmin"]) {
     expect(new URL(page.url()).pathname).toBe(adminPath);
   });
 }
+
+test("Find price repairs the same unpriced line and returns to its checklist", async ({ page, context }) => {
+  const registration = await context.request.post("/api/auth/register", { headers, data: {
+    email: `repair-${randomUUID()}@example.test`, password: "Research-Browser-Fixture9!", displayName: "Repair shopper",
+  } });
+  expect(registration.ok(), await registration.text()).toBe(true);
+  const { shoppingListId: listId } = await registration.json();
+  const name = "La Espanola Extra Virgin Olive Oil 1L";
+  const generic = await context.request.post(`/api/research/generic/${listId}`, { headers, data: { name, quantity: 2 } });
+  expect(generic.ok(), await generic.text()).toBe(true);
+  const read = async () => (await (await context.request.get(`/api/shopping-lists/${listId}/items`)).json()).items;
+  const [before] = await read();
+  await page.goto(`/in-store?listId=${listId}`);
+  await expect(page.getByLabel("Shopping summary")).toContainText("No prices available");
+  await page.getByRole("link", {name: "Find price"}).click();
+  await expect(page.getByLabel("Product or shopping request")).toHaveValue(name);
+  await expect(page.getByLabel("Package quantity")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Add item without a price" })).toHaveCount(0);
+  const workflow = await (await context.request.get("/api/research/instructions")).json();
+  await page.getByText("Import a response from an AI app that cannot submit").click();
+  await page.getByLabel("AI research response").fill(JSON.stringify({
+    query: name, workflowVersion: workflow.version, issues: [],
+    candidates: [{ key: "fixture", retailer: "coles", url: "https://www.coles.com.au/product/olive-oil-123456",
+      identity: { name, packSize: 1, packUnit: "L" }, evidence: "Synthetic olive oil fixture AUD 13",
+      observedAt: new Date(Date.now() - 60000).toISOString(), price: 13, currency: "AUD", match: "uncertain" }],
+  }));
+  await page.getByRole("button", { name: "Import for review" }).click();
+  await page.getByRole("button", { name: "Save price for this exact item" }).click();
+  await expect(page.getByText(/AI estimate saved/)).toBeVisible();
+  await page.getByRole("link", { name: "Back to checklist" }).click();
+  await expect(page.getByLabel("Shopping summary")).toContainText("$26.00");
+  await expect(page.getByText("AI estimate", {exact:true})).toBeVisible();
+  expect(await read()).toEqual([expect.objectContaining({ id: before.id, quantity: 2 })]);
+});

@@ -265,6 +265,7 @@ export interface InStoreRetailer {
   name: string;
 }
 export interface InStoreList {
+  pendingGroupChoiceCount?: number;
   id: number;
   name: string;
   remainingCount: number;
@@ -284,6 +285,7 @@ export interface InStorePrice {
   checkedDate: string | null;
 }
 export interface InStoreItem {
+  canRepairPrice?: boolean;
   packAlternatives?: PackAlternative[] | null;
   brandAlternatives?: BrandAlternative[] | null;
   substitutions?: ShoppingListSubstitutionChoice[] | null;
@@ -291,6 +293,7 @@ export interface InStoreItem {
   prices: InStorePrice[];
 }
 export interface InStoreDetail {
+  pendingOptions?: PlanningItem[] | null;
   pendingGroupChoiceCount?: number;
   storeContext?: ComparisonStoreContext | null;
   id: number;
